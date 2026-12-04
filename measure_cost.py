@@ -10,7 +10,8 @@ Measured per clip (batch = 1):
   parameters      : number of trainable parameters
   FLOPs           : counted with torch.utils.flop_counter (matmul/conv/attention; 1 multiply-add = 2 FLOPs)
   time (ms)       : median of 100 (GPU) / 30 (CPU, 4 threads) inference runs after warm-up
-  conversion time : time to compute motion_vectors from raw keypoints (included in the vector-stream time)
+  conversion time : time to compute motion_vectors from raw keypoints (printed separately; added to the
+                    three-stream rows, not to the single vector-stream rows)
 Raw clips have T = 54 frames (dataset median); the GCN-Transformer is also shown with T = 194 (longest clip).
 """
 import argparse
