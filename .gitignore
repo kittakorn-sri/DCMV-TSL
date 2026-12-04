@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+logs/
+spoter/
+sl-hwgat/
+data/*
+!data/splits/
+out-checkpoints/
+*.pth
+*.log
+nohup.out
+.ipynb_checkpoints/

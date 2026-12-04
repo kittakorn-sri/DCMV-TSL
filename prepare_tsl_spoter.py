@@ -1,0 +1,142 @@
+"""
+prepare_tsl_spoter.py
+แปลงไฟล์ท่าทาง TSL-ONE-S (.npy, 150 ค่า/เฟรม) ให้เป็น CSV ตามรูปแบบของ SPOTER
+(https://github.com/maty-bohacek/spoter) แยก train / val / test ตามไฟล์ split ทางการ
+
+รูปแบบ .npy ของ TSL-ONE-S (ตรวจจากไฟล์ตัวอย่าง):
+    shape = (จำนวนเฟรม, 150) -> reshape เป็น (เฟรม, 75 จุด, 2) โดยเรียง (x, y)
+    จุด 0-32  = ลำตัว MediaPipe BlazePose
+    จุด 33-53 = มือซ้าย 21 จุด
+    จุด 54-74 = มือขวา 21 จุด
+    ตรวจไม่เจอ = 0
+
+ผลลัพธ์: คัดเหลือ 54 จุด (หัว 5 + ลำตัวบน 6 + คอ 1 + มือ 2x21) = 108 ค่า ตามที่ SPOTER ใช้
+คอลัมน์ "labels" เริ่มที่ 1 (SPOTER จะลบ 1 ให้เองตอนโหลด)
+
+วิธีใช้:
+    python prepare_tsl_spoter.py \
+        --json  data/tsl_one_s_dataset.json \
+        --labels data/tsl_one_s_id_to_label.json \
+        --npy_dir data/TSL-ONE-Pose \
+        --out_dir data/csv
+"""
+import argparse
+import json
+import os
+import sys
+from collections import Counter
+
+import numpy as np
+import pandas as pd
+
+# ---------- ดัชนี MediaPipe BlazePose (33 จุด) -> ชื่อที่ SPOTER ใช้ ----------
+BODY_MAP = {
+    "nose": 0,
+    "leftEye": 2,
+    "rightEye": 5,
+    "leftEar": 7,
+    "rightEar": 8,
+    "leftShoulder": 11,
+    "rightShoulder": 12,
+    "leftElbow": 13,
+    "rightElbow": 14,
+    "leftWrist": 15,
+    "rightWrist": 16,
+}
+# neck ไม่มีใน BlazePose -> คำนวณจากค่าเฉลี่ยหัวไหล่ซ้าย-ขวา
+
+# ---------- ดัชนี MediaPipe Hands (21 จุด) -> ชื่อที่ SPOTER ใช้ ----------
+HAND_MAP = {
+    "wrist": 0,
+    "thumbCMC": 1, "thumbMP": 2, "thumbIP": 3, "thumbTip": 4,
+    "indexMCP": 5, "indexPIP": 6, "indexDIP": 7, "indexTip": 8,
+    "middleMCP": 9, "middlePIP": 10, "middleDIP": 11, "middleTip": 12,
+    "ringMCP": 13, "ringPIP": 14, "ringDIP": 15, "ringTip": 16,
+    "littleMCP": 17, "littlePIP": 18, "littleDIP": 19, "littleTip": 20,
+}
+LEFT_HAND_OFFSET = 33   # มือซ้ายเริ่มที่จุด 33  -> SPOTER suffix "_0"
+RIGHT_HAND_OFFSET = 54  # มือขวาเริ่มที่จุด 54 -> SPOTER suffix "_1"
+
+
+def to_list_str(arr: np.ndarray) -> str:
+    """แปลงอาร์เรย์ 1 มิติ (ค่าต่อเฟรม) เป็นสตริงลิสต์ ตามที่ SPOTER อ่านด้วย ast.literal_eval"""
+    return "[" + ", ".join(f"{v:.6f}" for v in arr) + "]"
+
+
+def npy_to_row(path: str) -> dict:
+    a = np.load(path, allow_pickle=False)
+    if a.ndim != 2 or a.shape[1] != 150:
+        raise ValueError(f"shape ไม่ตรง {a.shape} (ต้องเป็น (เฟรม, 150))")
+    p = a.reshape(a.shape[0], 75, 2)
+    row = {}
+
+    for name, idx in BODY_MAP.items():
+        row[f"{name}_X"] = to_list_str(p[:, idx, 0])
+        row[f"{name}_Y"] = to_list_str(p[:, idx, 1])
+
+    # neck = ค่าเฉลี่ยหัวไหล่ (ถ้าหัวไหล่ข้างใดเป็น 0 ให้ neck เป็น 0)
+    ls, rs = p[:, 11], p[:, 12]
+    valid = (ls != 0).any(axis=1) & (rs != 0).any(axis=1)
+    neck = np.where(valid[:, None], (ls + rs) / 2.0, 0.0)
+    row["neck_X"] = to_list_str(neck[:, 0])
+    row["neck_Y"] = to_list_str(neck[:, 1])
+
+    for suffix, off in (("_0", LEFT_HAND_OFFSET), ("_1", RIGHT_HAND_OFFSET)):
+        for name, idx in HAND_MAP.items():
+            row[f"{name}{suffix}_X"] = to_list_str(p[:, off + idx, 0])
+            row[f"{name}{suffix}_Y"] = to_list_str(p[:, off + idx, 1])
+
+    row["n_frames"] = a.shape[0]
+    return row
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--json", required=True, help="tsl_one_s_dataset.json")
+    ap.add_argument("--labels", required=True, help="tsl_one_s_id_to_label.json")
+    ap.add_argument("--npy_dir", required=True, help="โฟลเดอร์ TSL-ONE-Pose")
+    ap.add_argument("--out_dir", required=True, help="โฟลเดอร์ผลลัพธ์ CSV")
+    args = ap.parse_args()
+
+    with open(args.json, encoding="utf-8") as f:
+        dataset = json.load(f)
+    with open(args.labels, encoding="utf-8") as f:
+        id_to_label = json.load(f)
+    label_to_id = {v: int(k) for k, v in id_to_label.items()}
+
+    rows = {"train": [], "val": [], "test": []}
+    missing, bad = [], []
+
+    for g in dataset:
+        label = label_to_id[g["gloss"]] + 1  # SPOTER ใช้ label เริ่มที่ 1
+        for inst in g["instances"]:
+            vid, split = inst["video_id"], inst["split"]
+            path = os.path.join(args.npy_dir, vid + ".npy")
+            if not os.path.exists(path):
+                missing.append(vid)
+                continue
+            try:
+                r = npy_to_row(path)
+            except Exception as e:  # noqa: BLE001
+                bad.append((vid, str(e)))
+                continue
+            r.update({"labels": label, "video_id": vid, "gloss": g["gloss"],
+                      "signer": vid[:2], "region": inst.get("region", -1)})
+            rows[split].append(r)
+
+    os.makedirs(args.out_dir, exist_ok=True)
+    for split, rs in rows.items():
+        out = os.path.join(args.out_dir, f"tsl_{split}.csv")
+        pd.DataFrame(rs).to_csv(out, index=False, encoding="utf-8")
+        n_cls = len(set(r["labels"] for r in rs))
+        print(f"{split:5s}: {len(rs):5d} คลิป, {n_cls:3d} คลาส -> {out}")
+
+    print(f"ไม่พบไฟล์ .npy: {len(missing)}" + (f" เช่น {missing[:5]}" if missing else ""))
+    if bad:
+        print(f"ไฟล์ผิดรูปแบบ: {len(bad)} เช่น {bad[:3]}")
+    if not any(rows.values()):
+        sys.exit("ไม่มีข้อมูลถูกแปลงเลย ตรวจสอบ --npy_dir")
+
+
+if __name__ == "__main__":
+    main()

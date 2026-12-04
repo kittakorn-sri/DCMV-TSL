@@ -1,0 +1,540 @@
+labels,video_id,gloss,signer,region
+91,05_07_0238,Yor Yuk,5,2
+91,10_07_0238,Yor Yuk,10,0
+113,05_08_0260,Mom,5,2
+143,10_13_0390,LGBTQ+,10,0
+143,05_13_0390,LGBTQ+,5,2
+18,05_04_0138,Wat Phra That Phanom,5,2
+145,05_13_0392,Tomboy,5,2
+149,09_25_0913,Volleyball,9,4
+149,05_25_0913,Volleyball,5,2
+38,10_04_0158,MBK Center,10,0
+38,09_04_0158,MBK Center,9,4
+95,05_07_0242,Nor Nayn,5,2
+95,10_07_0242,Nor Nayn,10,0
+126,10_08_0273,Aunt (Father's younger brother or sister),10,0
+126,09_08_0273,Aunt (Father's younger brother or sister),9,4
+128,05_08_0275,Close friend,5,2
+128,09_08_0275,Close friend,9,4
+98,10_07_0245,Thor Thohng,10,0
+98,09_07_0245,Thor Thohng,9,4
+124,10_08_0271,Aunt (Mother's or father's older sister),10,0
+124,09_08_0271,Aunt (Mother's or father's older sister),9,4
+101,05_07_0248,Chor Cher,5,2
+101,10_07_0248,Chor Cher,10,0
+101,09_07_0248,Chor Cher,9,4
+132,05_08_0279,Older sister,5,2
+132,09_08_0279,Older sister,9,4
+114,09_08_0261,Children,9,4
+114,10_08_0261,Children,10,0
+114,05_08_0261,Children,5,2
+68,09_07_0215,Thor Phoo Thao,9,4
+171,05_25_0935,Sailboat,5,2
+171,09_25_0935,Sailboat,9,4
+171,10_25_0935,Sailboat,10,0
+75,10_07_0222,Phor Phaan,10,0
+75,09_07_0222,Phor Phaan,9,4
+148,10_25_0912,Basketball,10,0
+148,05_25_0912,Basketball,5,2
+23,05_04_0143,Hua Lamphong Railway Station,5,2
+23,09_04_0143,Hua Lamphong Railway Station,9,4
+152,10_25_0916,Wrestling,10,0
+152,05_25_0916,Wrestling,5,2
+12,09_01_0028,Israel,9,4
+12,10_01_0028,Israel,10,0
+138,05_13_0385,Male,5,2
+138,09_13_0385,Male,9,4
+138,10_13_0385,Male,10,0
+14,05_04_0134,Wat Pho,5,2
+112,09_08_0259,Dad,9,4
+112,10_08_0259,Dad,10,0
+112,05_08_0259,Dad,5,2
+136,05_08_0283,Family,5,2
+136,10_08_0283,Family,10,0
+136,09_08_0283,Family,9,4
+116,10_08_0263,Grandmother,10,0
+116,05_08_0263,Grandmother,5,2
+116,09_08_0263,Grandmother,9,4
+106,10_07_0253,uu,10,0
+106,09_07_0253,uu,9,4
+162,09_25_0926,Discus throwing,9,4
+162,05_25_0926,Discus throwing,5,2
+162,10_25_0926,Discus throwing,10,0
+45,09_04_0165,Chatuchak Weekend Market,9,4
+45,10_04_0165,Chatuchak Weekend Market,10,0
+45,05_04_0165,Chatuchak Weekend Market,5,2
+117,10_08_0264,Grandpa,10,0
+117,09_08_0264,Grandpa,9,4
+117,05_08_0264,Grandpa,5,2
+67,10_07_0214,Thor Tharn,10,0
+67,09_07_0214,Thor Tharn,9,4
+13,05_04_0133,Wat Phra Kaew,5,2
+13,09_04_0133,Wat Phra Kaew,9,4
+127,09_08_0274,Friend,9,4
+127,10_08_0274,Friend,10,0
+165,10_25_0929,Swimming,10,0
+165,09_25_0929,Swimming,9,4
+57,09_06_0204,Seven,9,4
+57,05_06_0204,Seven,5,2
+1,05_01_0001,Country,5,2
+1,09_01_0001,Country,9,4
+109,10_07_0256,aii,10,0
+109,05_07_0256,aii,5,2
+109,09_07_0256,aii,9,4
+62,10_07_0209,Kor Kai,10,0
+62,09_07_0209,Kor Kai,9,4
+62,05_07_0209,Kor Kai,5,2
+108,05_07_0255,ai,5,2
+108,09_07_0255,ai,9,4
+20,05_04_0140,Wat Phra That Doi Suthep,5,2
+20,09_04_0140,Wat Phra That Doi Suthep,9,4
+20,10_04_0140,Wat Phra That Doi Suthep,10,0
+58,09_06_0205,Eight,9,4
+41,10_04_0161,Future Park Rangsit,10,0
+41,05_04_0161,Future Park Rangsit,5,2
+41,09_04_0161,Future Park Rangsit,9,4
+134,10_08_0281,Relative,10,0
+134,05_08_0281,Relative,5,2
+61,10_07_0208,Gor Gai,10,0
+61,09_07_0208,Gor Gai,9,4
+61,05_07_0208,Gor Gai,5,2
+133,09_08_0280,Younger sister,9,4
+133,10_08_0280,Younger sister,10,0
+133,05_08_0280,Younger sister,5,2
+4,09_01_0004,Myanmar,9,4
+4,10_01_0004,Myanmar,10,0
+4,05_01_0004,Myanmar,5,2
+52,05_06_0199,Two,5,2
+52,09_06_0199,Two,9,4
+176,05_28_0981,Century egg,5,2
+176,09_28_0981,Century egg,9,4
+176,10_28_0981,Century egg,10,0
+141,05_13_0388,Transgender,5,2
+141,09_13_0388,Transgender,9,4
+141,10_13_0388,Transgender,10,0
+33,09_04_0153,Lumphini Park,9,4
+33,05_04_0153,Lumphini Park,5,2
+86,09_07_0233,For Fun,9,4
+86,10_07_0233,For Fun,10,0
+80,10_07_0227,Hor Nok Hoog,10,0
+80,05_07_0227,Hor Nok Hoog,5,2
+156,09_25_0920,Table Tennis,9,4
+156,05_25_0920,Table Tennis,5,2
+69,05_07_0216,Thor Mon-Tho,5,2
+69,09_07_0216,Thor Mon-Tho,9,4
+120,09_08_0267,Great-grandmother,9,4
+120,05_08_0267,Great-grandmother,5,2
+120,10_08_0267,Great-grandmother,10,0
+111,05_08_0258,Wife,5,2
+111,09_08_0258,Wife,9,4
+122,10_08_0269,Great-grandchild,10,0
+122,05_08_0269,Great-grandchild,5,2
+122,09_08_0269,Great-grandchild,9,4
+142,10_13_0389,Gender,10,0
+142,09_13_0389,Gender,9,4
+142,05_13_0389,Gender,5,2
+161,05_25_0925,Weight throwing,5,2
+161,09_25_0925,Weight throwing,9,4
+161,10_25_0925,Weight throwing,10,0
+10,10_01_0010,Taiwan,10,0
+10,05_01_0010,Taiwan,5,2
+150,10_25_0914,Takraw,10,0
+150,09_25_0914,Takraw,9,4
+64,10_07_0211,Kor Ra-Kung,10,0
+180,10_28_0985,Beef,10,0
+180,05_28_0985,Beef,5,2
+174,05_28_0979,Chicken egg,5,2
+174,09_28_0979,Chicken egg,9,4
+77,10_07_0224,Phor Pheung,10,0
+77,05_07_0224,Phor Pheung,5,2
+65,05_07_0212,Tor Tao,5,2
+65,09_07_0212,Tor Tao,9,4
+140,05_13_0387,Gay,5,2
+84,10_07_0231,Dor Dek,10,0
+84,05_07_0231,Dor Dek,5,2
+103,09_07_0250,i,9,4
+103,05_07_0250,i,5,2
+103,10_07_0250,i,10,0
+6,09_01_0006,Vietnam,9,4
+6,05_01_0006,Vietnam,5,2
+6,10_01_0006,Vietnam,10,0
+93,05_07_0240,Mor Maa,5,2
+93,10_07_0240,Mor Maa,10,0
+93,09_07_0240,Mor Maa,9,4
+135,05_08_0282,Cousin,5,2
+135,09_08_0282,Cousin,9,4
+71,09_07_0218,Sor Sua,9,4
+71,05_07_0218,Sor Sua,5,2
+71,10_07_0218,Sor Sua,10,0
+87,10_07_0234,Fhor Fhaa,10,0
+87,05_07_0234,Fhor Fhaa,5,2
+100,05_07_0247,Chor Chaang,5,2
+182,10_28_0987,Venison,10,0
+182,05_28_0987,Venison,5,2
+182,09_28_0987,Venison,9,4
+146,05_13_0393,Ladyboy,5,2
+146,09_13_0393,Ladyboy,9,4
+166,05_25_0930,Archery,5,2
+166,09_25_0930,Archery,9,4
+166,10_25_0930,Archery,10,0
+159,10_25_0923,Running,10,0
+159,09_25_0923,Running,9,4
+170,10_25_0934,Golf,10,0
+170,05_25_0934,Golf,5,2
+170,09_25_0934,Golf,9,4
+26,10_04_0146,Government House,10,0
+26,05_04_0146,Government House,5,2
+26,09_04_0146,Government House,9,4
+155,05_25_0919,Tennis,5,2
+155,10_25_0919,Tennis,10,0
+137,09_08_0284,Parent,9,4
+137,10_08_0284,Parent,10,0
+137,05_08_0284,Parent,5,2
+47,09_04_0167,Siam Amazing Park,9,4
+47,10_04_0167,Siam Amazing Park,10,0
+81,10_07_0228,Bor Bai Mai,10,0
+81,05_07_0228,Bor Bai Mai,5,2
+110,10_08_0257,Husband,10,0
+110,09_08_0257,Husband,9,4
+82,05_07_0229,Ror Rua,5,2
+82,10_07_0229,Ror Rua,10,0
+82,09_07_0229,Ror Rua,9,4
+153,09_25_0917,Judo,9,4
+153,05_25_0917,Judo,5,2
+85,05_07_0232,Dor Cha-Daa,5,2
+85,09_07_0232,Dor Cha-Daa,9,4
+139,05_13_0386,Female,5,2
+139,10_13_0386,Female,10,0
+107,05_07_0254,o,5,2
+107,09_07_0254,o,9,4
+2,05_01_0002,Thailand,5,2
+2,09_01_0002,Thailand,9,4
+181,10_28_0986,Mutton,10,0
+181,09_28_0986,Mutton,9,4
+181,05_28_0986,Mutton,5,2
+76,05_07_0223,Por Plaa,5,2
+76,09_07_0223,Por Plaa,9,4
+46,10_04_0166,Train Night Market,10,0
+46,05_04_0166,Train Night Market,5,2
+105,10_07_0252,u,10,0
+105,09_07_0252,u,9,4
+36,05_04_0156,Siam Square,5,2
+36,10_04_0156,Siam Square,10,0
+179,09_28_0984,Wild boar meat,9,4
+179,05_28_0984,Wild boar meat,5,2
+39,05_04_0159,Robinson Department Store,5,2
+39,09_04_0159,Robinson Department Store,9,4
+50,09_06_0197,Zero,9,4
+50,10_06_0197,Zero,10,0
+183,10_28_0988,Fish meat,10,0
+183,05_28_0988,Fish meat,5,2
+22,09_04_0142,Giant Swing,9,4
+22,05_04_0142,Giant Swing,5,2
+160,10_25_0924,High Jump,10,0
+160,09_25_0924,High Jump,9,4
+16,09_04_0136,Wat Benchamabophit,9,4
+16,05_04_0136,Wat Benchamabophit,5,2
+129,05_08_0276,Girlfriend,5,2
+129,10_08_0276,Girlfriend,10,0
+129,09_08_0276,Girlfriend,9,4
+59,10_06_0206,Nine,10,0
+59,09_06_0206,Nine,9,4
+35,05_04_0155,Chatuchak Park,5,2
+35,10_04_0155,Chatuchak Park,10,0
+66,09_07_0213,Thor Thoong,9,4
+66,10_07_0213,Thor Thoong,10,0
+31,05_04_0151,Amporn Gardens,5,2
+31,09_04_0151,Amporn Gardens,9,4
+130,10_08_0277,Older brother,10,0
+130,09_08_0277,Older brother,9,4
+130,05_08_0277,Older brother,5,2
+96,09_07_0243,Ngor Ngoo,9,4
+96,10_07_0243,Ngor Ngoo,10,0
+167,10_25_0931,Cycling,10,0
+167,09_25_0931,Cycling,9,4
+167,05_25_0931,Cycling,5,2
+17,09_04_0137,Temple of the Golden Mount,9,4
+131,09_08_0278,Younger brother,9,4
+88,10_07_0235,Lor Ling,10,0
+88,09_07_0235,Lor Ling,9,4
+88,05_07_0235,Lor Ling,5,2
+144,10_13_0391,Lesbian,10,0
+144,05_13_0391,Lesbian,5,2
+144,09_13_0391,Lesbian,9,4
+21,09_04_0141,Sanam Luang,9,4
+21,05_04_0141,Sanam Luang,5,2
+21,10_04_0141,Sanam Luang,10,0
+158,09_25_0922,Petanque,9,4
+158,10_25_0922,Petanque,10,0
+158,05_25_0922,Petanque,5,2
+79,09_07_0226,Hor Heep,9,4
+79,10_07_0226,Hor Heep,10,0
+70,05_07_0217,Tor Pa-Tuk,5,2
+44,09_04_0164,Big C,9,4
+44,10_04_0164,Big C,10,0
+44,05_04_0164,Big C,5,2
+102,05_07_0249,Or Aang,5,2
+102,09_07_0249,Or Aang,9,4
+102,10_07_0249,Or Aang,10,0
+34,05_04_0154,The Memorial Monument of Thao Suranaree,5,2
+34,09_04_0154,The Memorial Monument of Thao Suranaree,9,4
+34,10_04_0154,The Memorial Monument of Thao Suranaree,10,0
+104,09_07_0251,ee,9,4
+104,10_07_0251,ee,10,0
+7,05_01_0007,China,5,2
+7,09_01_0007,China,9,4
+173,09_28_0978,Egg,9,4
+173,05_28_0978,Egg,5,2
+173,10_28_0978,Egg,10,0
+147,10_25_0911,Football,10,0
+147,09_25_0911,Football,9,4
+99,10_07_0246,Chor Ching,10,0
+99,09_07_0246,Chor Ching,9,4
+99,05_07_0246,Chor Ching,5,2
+54,09_06_0201,Four,9,4
+54,10_06_0201,Four,10,0
+9,10_01_0009,Macau,10,0
+9,05_01_0009,Macau,5,2
+184,05_28_0989,Grocery,5,2
+184,10_28_0989,Grocery,10,0
+184,09_28_0989,Grocery,9,4
+169,09_25_0933,Bowling,9,4
+169,05_25_0933,Bowling,5,2
+169,10_25_0933,Bowling,10,0
+49,10_04_0169,Safari World,10,0
+49,05_04_0169,Safari World,5,2
+42,09_04_0162,Makro,9,4
+42,05_04_0162,Makro,5,2
+168,10_25_0932,Chess,10,0
+168,05_25_0932,Chess,5,2
+92,05_07_0239,Yor Ying,5,2
+92,10_07_0239,Yor Ying,10,0
+92,09_07_0239,Yor Ying,9,4
+56,09_06_0203,Six,9,4
+56,05_06_0203,Six,5,2
+29,10_04_0149,Crocodile farm,10,0
+29,05_04_0149,Crocodile farm,5,2
+29,09_04_0149,Crocodile farm,9,4
+164,10_25_0928,Shooting,10,0
+164,05_25_0928,Shooting,5,2
+164,09_25_0928,Shooting,9,4
+55,09_06_0202,Five,9,4
+55,05_06_0202,Five,5,2
+28,09_04_0148,Democracy Monument,9,4
+119,05_08_0266,Great-grandfather,5,2
+119,09_08_0266,Great-grandfather,9,4
+119,10_08_0266,Great-grandfather,10,0
+123,10_08_0270,Uncle (Mother's or father's older brother),10,0
+123,09_08_0270,Uncle (Mother's or father's older brother),9,4
+123,05_08_0270,Uncle (Mother's or father's older brother),5,2
+72,10_07_0219,Sor Saalaa,10,0
+72,09_07_0219,Sor Saalaa,9,4
+177,09_28_0982,Salted egg,9,4
+177,05_28_0982,Salted egg,5,2
+11,10_01_0020,Pakistan,10,0
+11,09_01_0020,Pakistan,9,4
+11,05_01_0020,Pakistan,5,2
+157,10_25_0921,Gymnastic,10,0
+157,05_25_0921,Gymnastic,5,2
+157,09_25_0921,Gymnastic,9,4
+83,05_07_0230,Wor Whaen,5,2
+83,09_07_0230,Wor Whaen,9,4
+83,10_07_0230,Wor Whaen,10,0
+3,10_01_0003,Laos,10,0
+3,05_01_0003,Laos,5,2
+3,09_01_0003,Laos,9,4
+60,10_06_0207,Ten,10,0
+60,09_06_0207,Ten,9,4
+74,09_07_0221,Sor So,9,4
+74,05_07_0221,Sor So,5,2
+74,10_07_0221,Sor So,10,0
+115,10_08_0262,Grandfather,10,0
+115,09_08_0262,Grandfather,9,4
+94,09_07_0241,Nor Nhoo,9,4
+163,10_25_0927,Javelin throwing,10,0
+163,05_25_0927,Javelin throwing,5,2
+73,09_07_0220,Sor Rue Si,9,4
+73,05_07_0220,Sor Rue Si,5,2
+73,10_07_0220,Sor Rue Si,10,0
+125,10_08_0272,Uncle (Mother's younger brother or sister),10,0
+125,05_08_0272,Uncle (Mother's younger brother or sister),5,2
+5,10_01_0005,Cambodia,10,0
+5,09_01_0005,Cambodia,9,4
+5,05_01_0005,Cambodia,5,2
+25,09_04_0145,Bang Lamphu,9,4
+25,05_04_0145,Bang Lamphu,5,2
+154,10_25_0918,Badminton,10,0
+154,09_25_0918,Badminton,9,4
+154,05_25_0918,Badminton,5,2
+118,05_08_0265,Grandma,5,2
+118,10_08_0265,Grandma,10,0
+118,09_08_0265,Grandma,9,4
+97,09_07_0244,Tor Thaharn,9,4
+97,05_07_0244,Tor Thaharn,5,2
+172,10_25_0936,Sport,10,0
+172,05_25_0936,Sport,5,2
+89,10_07_0236,Lor Chulaa,10,0
+89,05_07_0236,Lor Chulaa,5,2
+89,09_07_0236,Lor Chulaa,9,4
+43,09_04_0163,Tesco Lotus,9,4
+43,05_04_0163,Tesco Lotus,5,2
+19,10_04_0139,Wat Phra Pathom Chedi,10,0
+19,05_04_0139,Wat Phra Pathom Chedi,5,2
+175,05_28_0980,Duck egg,5,2
+175,09_28_0980,Duck egg,9,4
+175,10_28_0980,Duck egg,10,0
+90,09_07_0237,Jor Jaan,9,4
+90,10_07_0237,Jor Jaan,10,0
+90,05_07_0237,Jor Jaan,5,2
+40,05_04_0160,The Mall Department Store,5,2
+40,09_04_0160,The Mall Department Store,9,4
+151,05_25_0915,Boxing,5,2
+151,10_25_0915,Boxing,10,0
+15,09_04_0135,Wat Arun,9,4
+53,09_06_0200,Three,9,4
+53,05_06_0200,Three,5,2
+53,10_06_0200,Three,10,0
+78,09_07_0225,Phor Samphao,9,4
+78,05_07_0225,Phor Samphao,5,2
+78,10_07_0225,Phor Samphao,10,0
+121,05_08_0268,Grandchild,5,2
+121,10_08_0268,Grandchild,10,0
+121,09_08_0268,Grandchild,9,4
+51,09_06_0198,One,9,4
+51,10_06_0198,One,10,0
+30,09_04_0150,Damnoen Saduak Floating Market,9,4
+30,05_04_0150,Damnoen Saduak Floating Market,5,2
+30,10_04_0150,Damnoen Saduak Floating Market,10,0
+24,05_04_0144,Yaowarat,5,2
+24,09_04_0144,Yaowarat,9,4
+32,05_04_0152,Wongwian Yai,5,2
+32,09_04_0152,Wongwian Yai,9,4
+37,10_04_0157,Central Department Store,10,0
+178,09_28_0983,Pork,9,4
+178,05_28_0983,Pork,5,2
+178,10_28_0983,Pork,10,0
+27,05_04_0147,Victory Monument,5,2
+27,10_04_0147,Victory Monument,10,0
+8,05_01_0008,Hong Kong,5,2
+8,10_01_0008,Hong Kong,10,0
+91,09_07_0238,Yor Yuk,9,4
+113,10_08_0260,Mom,10,0
+143,09_13_0390,LGBTQ+,9,4
+18,09_04_0138,Wat Phra That Phanom,9,4
+145,09_13_0392,Tomboy,9,4
+149,10_25_0913,Volleyball,10,0
+38,05_04_0158,MBK Center,5,2
+95,09_07_0242,Nor Nayn,9,4
+126,05_08_0273,Aunt (Father's younger brother or sister),5,2
+128,10_08_0275,Close friend,10,0
+98,05_07_0245,Thor Thohng,5,2
+124,05_08_0271,Aunt (Mother's or father's older sister),5,2
+132,10_08_0279,Older sister,10,0
+68,05_07_0215,Thor Phoo Thao,5,2
+68,10_07_0215,Thor Phoo Thao,10,0
+23,10_04_0143,Hua Lamphong Railway Station,10,0
+152,09_25_0916,Wrestling,9,4
+12,05_01_0028,Israel,5,2
+14,09_04_0134,Wat Pho,9,4
+106,05_07_0253,uu,5,2
+67,05_07_0214,Thor Tharn,5,2
+13,10_04_0133,Wat Phra Kaew,10,0
+127,05_08_0274,Friend,5,2
+1,10_01_0001,Country,10,0
+58,10_06_0205,Eight,10,0
+58,05_06_0205,Eight,5,2
+134,09_08_0281,Relative,9,4
+52,10_06_0199,Two,10,0
+156,10_25_0920,Table Tennis,10,0
+111,10_08_0258,Wife,10,0
+10,09_01_0010,Taiwan,9,4
+64,09_07_0211,Kor Ra-Kung,9,4
+77,09_07_0224,Phor Pheung,9,4
+140,09_13_0387,Gay,9,4
+140,10_13_0387,Gay,10,0
+84,09_07_0231,Dor Dek,9,4
+135,10_08_0282,Cousin,10,0
+100,09_07_0247,Chor Chaang,9,4
+155,09_25_0919,Tennis,9,4
+110,05_08_0257,Husband,5,2
+153,10_25_0917,Judo,10,0
+139,09_13_0386,Female,9,4
+107,10_07_0254,o,10,0
+2,10_01_0002,Thailand,10,0
+76,10_07_0223,Por Plaa,10,0
+46,09_04_0166,Train Night Market,9,4
+105,05_07_0252,u,5,2
+36,09_04_0156,Siam Square,9,4
+179,10_28_0984,Wild boar meat,10,0
+63,10_07_0210,Kor Kwaii,10,0
+63,05_07_0210,Kor Kwaii,5,2
+50,05_06_0197,Zero,5,2
+183,09_28_0988,Fish meat,9,4
+22,10_04_0142,Giant Swing,10,0
+35,09_04_0155,Chatuchak Park,9,4
+48,09_04_0168,Dreamworld,9,4
+96,05_07_0243,Ngor Ngoo,5,2
+17,05_04_0137,Temple of the Golden Mount,5,2
+131,10_08_0278,Younger brother,10,0
+79,05_07_0226,Hor Heep,5,2
+70,09_07_0217,Tor Pa-Tuk,9,4
+70,10_07_0217,Tor Pa-Tuk,10,0
+147,05_25_0911,Football,5,2
+54,05_06_0201,Four,5,2
+42,10_04_0162,Makro,10,0
+168,09_25_0932,Chess,9,4
+28,10_04_0148,Democracy Monument,10,0
+28,05_04_0148,Democracy Monument,5,2
+72,05_07_0219,Sor Saalaa,5,2
+60,05_06_0207,Ten,5,2
+115,05_08_0262,Grandfather,5,2
+94,10_07_0241,Nor Nhoo,10,0
+163,09_25_0927,Javelin throwing,9,4
+97,10_07_0244,Tor Thaharn,10,0
+43,10_04_0163,Tesco Lotus,10,0
+19,09_04_0139,Wat Phra Pathom Chedi,9,4
+15,05_04_0135,Wat Arun,5,2
+51,05_06_0198,One,5,2
+24,10_04_0144,Yaowarat,10,0
+27,09_04_0147,Victory Monument,9,4
+113,09_08_0260,Mom,9,4
+75,05_07_0222,Phor Phaan,5,2
+148,09_25_0912,Basketball,9,4
+165,05_25_0929,Swimming,5,2
+57,10_06_0204,Seven,10,0
+108,10_07_0255,ai,10,0
+86,05_07_0233,For Fun,5,2
+80,09_07_0227,Hor Nok Hoog,9,4
+69,10_07_0216,Thor Mon-Tho,10,0
+150,05_25_0914,Takraw,5,2
+64,05_07_0211,Kor Ra-Kung,5,2
+180,09_28_0985,Beef,9,4
+174,10_28_0979,Chicken egg,10,0
+65,10_07_0212,Tor Tao,10,0
+87,09_07_0234,Fhor Fhaa,9,4
+100,10_07_0247,Chor Chaang,10,0
+159,05_25_0923,Running,5,2
+47,05_04_0167,Siam Amazing Park,5,2
+81,09_07_0228,Bor Bai Mai,9,4
+85,10_07_0232,Dor Cha-Daa,10,0
+39,10_04_0159,Robinson Department Store,10,0
+63,09_07_0210,Kor Kwaii,9,4
+160,05_25_0924,High Jump,5,2
+59,05_06_0206,Nine,5,2
+66,05_07_0213,Thor Thoong,5,2
+48,05_04_0168,Dreamworld,5,2
+48,10_04_0168,Dreamworld,10,0
+131,05_08_0278,Younger brother,5,2
+104,05_07_0251,ee,5,2
+7,10_01_0007,China,10,0
+9,09_01_0009,Macau,9,4
+49,09_04_0169,Safari World,9,4
+177,10_28_0982,Salted egg,10,0
+94,05_07_0241,Nor Nhoo,5,2
+125,09_08_0272,Uncle (Mother's younger brother or sister),9,4
+172,09_25_0936,Sport,9,4
+40,10_04_0160,The Mall Department Store,10,0
+151,09_25_0915,Boxing,9,4
+37,05_04_0157,Central Department Store,5,2
+37,09_04_0157,Central Department Store,9,4
+8,09_01_0008,Hong Kong,9,4
