@@ -1,17 +1,17 @@
 """
 analyze_motion.py
-วิเคราะห์ว่าควรแทนการเคลื่อนที่ของแต่ละจุดด้วยเวกเตอร์กี่อัน (K) บน TSL-ONE-S
+Analyzes how many vectors (K) should represent the motion of each keypoint on TSL-ONE-S.
 
-แนวคิด: แบ่งคลิปเป็น K ช่วงด้วย "นาฬิกาการเคลื่อนไหว" (motion clock) ร่วมกันทุกจุด
-         = ระยะสะสมที่แขน/มือทั้งสองข้างเคลื่อนที่  แล้วแทนแต่ละช่วงด้วยเวกเตอร์การกระจัด
-         เทียบกับการแบ่งช่วงตามเวลาเท่า ๆ กัน (time clock)
+Idea: split the clip into K segments with a motion clock shared by all points
+      (cumulative motion of both arms/hands) and represent each segment by its displacement vector,
+      compared with equal-duration segments (time clock).
 
-วิเคราะห์ 3 อย่าง:
-  A) ความคลาดเคลื่อนของการประมาณเส้นทางด้วยเส้นตรง K ท่อน (reconstruction error) เทียบ K
-  B) จำนวนท่อนการเคลื่อนที่ของข้อมือด้วย Ramer-Douglas-Peucker (RDP)
-  C) ความสามารถแยกคำ: ระยะภายในคำเดียวกัน (ต่างผู้แสดง) / ระยะระหว่างคำ  (ยิ่งต่ำยิ่งดี)
+Three analyses:
+  A) reconstruction error of approximating each trajectory by K straight pieces, versus K
+  B) number of wrist motion pieces found by Ramer-Douglas-Peucker (RDP)
+  C) separability of glosses: within-gloss distance (different signers) / between-gloss distance (lower is better)
 
-ใช้ CPU อย่างเดียว:
+CPU only:
     python analyze_motion.py --json data/tsl_one_s_dataset.json \
         --labels data/tsl_one_s_id_to_label.json --npy_dir data/TSL-ONE-Pose --out analysis_motion
 """
@@ -21,18 +21,18 @@ import os
 
 import numpy as np
 
-# ดัชนีใน .npy (75 จุด): ลำตัว 0-32 (BlazePose), มือซ้าย 33-53, มือขวา 54-74
+# indices in the .npy (75 points): body 0-32 (BlazePose), left hand 33-53, right hand 54-74
 L_SH, R_SH = 11, 12
-ARM = [13, 14, 15, 16]                       # ศอกซ้าย/ขวา, ข้อมือซ้าย/ขวา
+ARM = [13, 14, 15, 16]                       # left/right elbow, left/right wrist
 L_WRIST, R_WRIST = 15, 16
-TIPS = [0, 4, 8, 12, 16, 20]                 # ข้อมือ + ปลายนิ้ว 5 นิ้วของมือ
-JOINTS = ARM + [33 + i for i in TIPS] + [54 + i for i in TIPS]  # จุดที่ใช้วิเคราะห์ (16 จุด)
+TIPS = [0, 4, 8, 12, 16, 20]                 # wrist + 5 fingertips of a hand
+JOINTS = ARM + [33 + i for i in TIPS] + [54 + i for i in TIPS]  # points analyzed (16 points)
 K_LIST = [2, 3, 4, 6, 8, 10, 12, 16, 20, 24, 32]
 
 
 def load_clip(path):
     p = np.load(path).reshape(-1, 75, 2).astype(np.float64)
-    # มือที่ตรวจไม่เจอ (=0) -> เติมจากเฟรมใกล้สุด เพื่อไม่ให้เกิดการกระโดดปลอม
+    # undetected hand (=0) -> fill from the nearest frame to avoid spurious jumps
     for off in (33, 54):
         hand = p[:, off:off + 21]
         ok = ~(hand == 0).all(axis=(1, 2))
@@ -41,13 +41,13 @@ def load_clip(path):
             nearest = idx[np.abs(np.arange(len(p))[:, None] - idx[None]).argmin(1)]
             p[:, off:off + 21] = hand[nearest]
         else:
-            p[:, off:off + 21] = np.nan                         # ไม่มีมือข้างนี้ทั้งคลิป
+            p[:, off:off + 21] = np.nan                         # this hand is missing in the whole clip
     sw = np.nanmedian(np.linalg.norm(p[:, L_SH] - p[:, R_SH], axis=1))
-    return p / (sw if sw > 1e-6 else 1.0)                       # หน่วย = ความกว้างไหล่
+    return p / (sw if sw > 1e-6 else 1.0)                       # unit = shoulder width
 
 
 def motion_clock(p):
-    """ระยะสะสมการเคลื่อนที่ของแขนทั้งสองข้าง ปรับเป็น 0..1 (ถ้าแทบไม่ขยับ -> ใช้เวลาแทน)"""
+    """Cumulative motion of both arms scaled to 0..1 (if there is almost no motion, time is used instead)"""
     d = np.linalg.norm(np.diff(p[:, ARM], axis=0), axis=2).sum(1)
     s = np.concatenate([[0.0], np.cumsum(d)])
     if s[-1] < 1e-6:
@@ -60,9 +60,9 @@ def time_clock(p):
 
 
 def segment_points(p, clock, K):
-    """ตำแหน่งของทุกจุดที่ขอบช่วง k/K (k=0..K) ตามนาฬิกาที่กำหนด -> (K+1, V, 2)"""
+    """Positions of all points at segment boundaries k/K (k=0..K) for the given clock -> (K+1, V, 2)"""
     u = np.linspace(0, 1, K + 1)
-    t = np.interp(u, clock, np.arange(len(p)))                 # เวลา (เศษส่วนเฟรม) ที่ขอบช่วง
+    t = np.interp(u, clock, np.arange(len(p)))                 # time (fractional frame) at segment boundaries
     lo = np.floor(t).astype(int).clip(0, len(p) - 1)
     hi = np.minimum(lo + 1, len(p) - 1)
     w = (t - lo)[:, None, None]
@@ -70,18 +70,18 @@ def segment_points(p, clock, K):
 
 
 def recon_error(p, clock, K, joints):
-    """ประมาณเส้นทางด้วย K ท่อนตาม clock แล้ววัดระยะเฉลี่ยจากเส้นทางจริง"""
+    """Approximate the trajectory by K pieces along the clock and measure the mean distance to the true path"""
     P = segment_points(p[:, joints], clock, K)                  # (K+1, J, 2)
     u = np.linspace(0, 1, K + 1)
     seg = np.clip(np.searchsorted(u, clock, side="right") - 1, 0, K - 1)
     frac = ((clock - u[seg]) / (u[seg + 1] - u[seg]))[:, None, None]
-    rec = P[seg] * (1 - frac) + P[seg + 1] * frac               # จุดบนเส้นตรงที่ตำแหน่งนาฬิกาเดียวกัน
+    rec = P[seg] * (1 - frac) + P[seg + 1] * frac               # point on the straight piece at the same clock value
     err = np.linalg.norm(rec - p[:, joints], axis=2)            # (T, J)
     return np.nanmean(err)
 
 
 def rdp(points, eps):
-    """Ramer-Douglas-Peucker: คืนดัชนีจุดหักมุมของเส้นทาง"""
+    """Ramer-Douglas-Peucker: returns the indices of the corner points of a path"""
     if len(points) < 3:
         return [0, len(points) - 1]
     a, b = points[0], points[-1]
@@ -100,7 +100,7 @@ def rdp(points, eps):
 
 
 def separability(feats, labels):
-    """(ระยะเฉลี่ยภายในคำเดียวกัน) / (ระยะเฉลี่ยระหว่างจุดศูนย์กลางของคำ) — ยิ่งต่ำยิ่งแยกคำได้ดี"""
+    """(mean within-gloss distance) / (mean distance between gloss centroids) - lower separates glosses better"""
     X = np.nan_to_num(np.stack(feats))
     X = (X - X.mean(0)) / (X.std(0) + 1e-8)
     labels = np.array(labels)
@@ -124,8 +124,8 @@ def main():
     ap.add_argument("--labels", required=True)
     ap.add_argument("--npy_dir", required=True)
     ap.add_argument("--out", default="analysis_motion")
-    ap.add_argument("--rdp_eps", type=float, default=0.15, help="เกณฑ์ RDP หน่วยความกว้างไหล่")
-    ap.add_argument("--max_clips", type=int, default=0, help="จำกัดจำนวนคลิป (0 = ทั้งหมด)")
+    ap.add_argument("--rdp_eps", type=float, default=0.15, help="RDP tolerance in shoulder widths")
+    ap.add_argument("--max_clips", type=int, default=0, help="limit the number of clips (0 = all)")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
 
@@ -134,7 +134,7 @@ def main():
     items = [(v, g) for v, g in items if os.path.exists(os.path.join(args.npy_dir, v + ".npy"))]
     if args.max_clips:
         items = items[: args.max_clips]
-    print(f"คลิปที่วิเคราะห์: {len(items)}", flush=True)
+    print(f"clips analyzed: {len(items)}", flush=True)
 
     err = {c: {K: [] for K in K_LIST} for c in ("time", "motion")}
     feats = {c: {K: [] for K in K_LIST} for c in ("time", "motion")}
@@ -148,7 +148,7 @@ def main():
             for K in K_LIST:
                 err[c][K].append(recon_error(p, clk, K, JOINTS))
                 P = segment_points(p[:, JOINTS], clk, K)
-                feats[c][K].append((P[1:] - P[:-1]).ravel())   # เวกเตอร์การกระจัด K ท่อน
+                feats[c][K].append((P[1:] - P[:-1]).ravel())   # displacement vectors of the K pieces
         labels.append(gloss)
         segs = [len(rdp(p[:, w], args.rdp_eps)) - 1 for w in (L_WRIST, R_WRIST)]
         path_len = [np.linalg.norm(np.diff(p[:, w], axis=0), axis=1).sum() for w in (L_WRIST, R_WRIST)]
@@ -156,7 +156,7 @@ def main():
         if (n + 1) % 500 == 0:
             print(f"  ... {n + 1}/{len(items)}", flush=True)
 
-    # ---------- A + C: ตารางเทียบ K ----------
+    # ---------- A + C: comparison over K ----------
     rows = []
     for K in K_LIST:
         r = {"K": K, "feature_values": K * len(JOINTS) * 2}
@@ -176,9 +176,9 @@ def main():
         for r in rdp_rows:
             f.write(",".join(str(x) if not isinstance(x, float) else f"{x:.4f}" for x in r) + "\n")
 
-    # ---------- สรุป ----------
-    print("\n=== A/C: เทียบจำนวนเวกเตอร์ K (หน่วยความคลาดเคลื่อน = ความกว้างไหล่) ===")
-    print(f"{'K':>3} {'ค่า/คลิป':>8} | {'time p50':>8} {'time p95':>8} {'sep':>6} | "
+    # ---------- summary ----------
+    print("\n=== A/C: number of vectors K (error unit = shoulder width) ===")
+    print(f"{'K':>3} {'vals/clip':>8} | {'time p50':>8} {'time p95':>8} {'sep':>6} | "
           f"{'motion p50':>10} {'motion p95':>10} {'sep':>6}")
     for r in rows:
         print(f"{r['K']:>3} {r['feature_values']:>8} | {r['time_err_median']:8.4f} {r['time_err_p95']:8.4f} "
@@ -186,21 +186,21 @@ def main():
               f"{r['motion_separability']:6.3f}")
 
     e_m = np.array([r["motion_err_p95"] for r in rows])
-    gain = (e_m[0] - e_m) / max(e_m[0] - e_m[-1], 1e-9)          # สัดส่วนที่ลดความคลาดเคลื่อนได้
+    gain = (e_m[0] - e_m) / max(e_m[0] - e_m[-1], 1e-9)          # fraction of the error reduction achieved
     k90 = K_LIST[int(np.argmax(gain >= 0.9))]
     sep_m = np.array([r["motion_separability"] for r in rows])
     k_sep = K_LIST[int(np.nanargmin(sep_m))] if np.isfinite(sep_m).any() else None
     segs = np.array([max(r[3], r[4]) for r in rdp_rows])
-    print(f"\nK ที่ลดความคลาดเคลื่อน (p95) ได้ 90% ของทั้งหมด (จุดหักศอก): K = {k90}")
-    print(f"K ที่แยกคำได้ดีที่สุด (separability ต่ำสุด, motion clock): K = {k_sep}")
-    print(f"\n=== B: จำนวนท่อนการเคลื่อนที่ของข้อมือ (RDP, eps={args.rdp_eps}) ===")
-    print(f"มัธยฐาน {np.median(segs):.0f} | เฉลี่ย {segs.mean():.2f} | p90 {np.percentile(segs, 90):.0f} | "
-          f"สูงสุด {segs.max()}")
+    print(f"\nK reaching 90% of the error reduction (p95, elbow point): K = {k90}")
+    print(f"K with the best gloss separability (lowest, motion clock): K = {k_sep}")
+    print(f"\n=== B: number of wrist motion pieces (RDP, eps={args.rdp_eps}) ===")
+    print(f"median {np.median(segs):.0f} | mean {segs.mean():.2f} | p90 {np.percentile(segs, 90):.0f} | "
+          f"max {segs.max()}")
     for k in range(1, 7):
-        print(f"  {k}{'+' if k == 6 else ' '} ท่อน: {((segs >= k) if k == 6 else (segs == k)).mean() * 100:5.1f}%")
-    print(f"คลิปที่แทบไม่ขยับแขน (ใช้ time clock แทน): {static}")
+        print(f"  {k}{'+' if k == 6 else ' '} pieces: {((segs >= k) if k == 6 else (segs == k)).mean() * 100:5.1f}%")
+    print(f"clips with almost no arm motion (time clock used instead): {static}")
 
-    # ---------- กราฟ ----------
+    # ---------- plot ----------
     try:
         import matplotlib
         matplotlib.use("Agg")
@@ -220,10 +220,10 @@ def main():
         ax[2].legend(fontsize=8)
         fig.tight_layout()
         fig.savefig(os.path.join(args.out, "k_analysis.png"), dpi=150)
-        print(f"\nกราฟ: {os.path.join(args.out, 'k_analysis.png')}")
+        print(f"\nplot: {os.path.join(args.out, 'k_analysis.png')}")
     except ImportError:
-        print("ไม่มี matplotlib — ข้ามการวาดกราฟ")
-    print(f"ตาราง: {os.path.join(args.out, 'k_analysis.csv')}, {os.path.join(args.out, 'rdp_segments.csv')}")
+        print("matplotlib not available - skipping the plot")
+    print(f"tables: {os.path.join(args.out, 'k_analysis.csv')}, {os.path.join(args.out, 'rdp_segments.csv')}")
 
 
 if __name__ == "__main__":

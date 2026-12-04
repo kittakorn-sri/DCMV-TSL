@@ -1,16 +1,16 @@
 """
-per_region.py — ความแม่นยำบน test ราย fold ของ LORO (region_f0..f4) แยกตามโมเดล พร้อมชื่อภาค
-ชื่อภาคได้จาก signer ใน test ของแต่ละ fold (data/splits/region_f*/tsl_test.csv) เทียบกับ Table 8 ของ TSL-ONE-S
+per_region.py - test accuracy per LORO fold (region_f0..f4) for each model, with region names
+Region names come from the test signers of each fold (data/splits/region_f*/tsl_test.csv) and Table 8 of TSL-ONE-S
 
-    cd <โฟลเดอร์ kit>      # โฟลเดอร์เดียวกับที่รัน run_splits.py
-    python per_region.py               # ทุกโมเดล
-    python per_region.py --grep spoter # เฉพาะชื่อที่มีคำนี้
-ผล: พิมพ์ตาราง และบันทึก per_region.csv
+    cd <working folder>      # the folder where run_splits.py is run
+    python per_region.py               # all models
+    python per_region.py --grep spoter # only names containing this text
+Output: a printed table and per_region.csv
 """
 import argparse, glob, json, os, re, statistics as st
 import pandas as pd
 
-# Table 8 ของ TSL-ONE-S: signer -> ภาค
+# Table 8 of TSL-ONE-S: signer -> region
 REGION = {}
 for s in [1, 2, 6, 7, 8, 9, 15, 16, 17, 18]: REGION[s] = "South"
 for s in [3, 4, 5] + list(range(23, 30)):  REGION[s] = "Central"
@@ -23,7 +23,7 @@ ap.add_argument("--root", default=".")
 ap.add_argument("--grep", default="")
 a = ap.parse_args()
 
-# 1) fold -> ชื่อภาค + จำนวน signer/คลิป
+# 1) fold -> region name + number of signers / clips
 fold_name = {}
 for d in sorted(glob.glob(os.path.join(a.root, "data", "splits", "region_f*"))):
     k = int(d.rsplit("_f", 1)[1])
@@ -34,7 +34,7 @@ for d in sorted(glob.glob(os.path.join(a.root, "data", "splits", "region_f*"))):
 for k, v in sorted(fold_name.items()):
     print(f"region_f{k}: {v}")
 
-# 2) ผล test ราย fold (เฉลี่ยข้าม seed)
+# 2) test accuracy per fold (mean over seeds)
 raw = {}
 for f in glob.glob(os.path.join(a.root, "spoter", "out-checkpoints", "*", "summary.json")):
     s = json.load(open(f, encoding="utf-8")).get("summary", {})
@@ -53,7 +53,7 @@ print()
 print("fold:", ", ".join(f"f{k} = {fold_name.get(k, '?').split(' (')[0]}" for k in sorted(fold_name)))
 pd.set_option("display.width", 200, "display.max_rows", 200)
 print(df.to_string())
-print("\nfold ที่ต่ำที่สุดของแต่ละโมเดล:")
+print("\nlowest fold of each model:")
 print(df.drop(columns="mean").idxmin(axis=1).value_counts().to_string())
 df.to_csv("per_region.csv")
-print("\nบันทึก per_region.csv")
+print("\nsaved per_region.csv")

@@ -1,17 +1,17 @@
 """
 train_models.py
-เทรนและเทียบโมเดลจำแนกภาษามือบน TSL-ONE-S ด้วยข้อมูล / split / การ normalize /
-augmentation / optimizer / การเลือกโมเดล ชุดเดียวกันทุกโมเดล
+Trains and compares sign-language classifiers on TSL-ONE-S with the same data, splits, normalization,
+augmentation, optimizer and model selection for every model.
 
     --model spoter           SPOTER (Bohacek & Hruz, 2022)               Transformer encoder-decoder
-    --model lstm / gru       MediaPipe + LSTM/GRU แบบงานภาษามือไทย        RNN
+    --model lstm / gru       MediaPipe + LSTM/GRU as in Thai SLR work      RNN
     --model transformer      Encoder-only Transformer (Woods & Rana, 2023)
     --model stgcn            ST-GCN (Yan et al., 2018)                   GCN + temporal conv
-    --model pose_tgcn        Pose-TGCN (Li et al., 2020; WLASL)          GCN, node = ทั้งลำดับเวลา
-    --model gcn_transformer  Hybrid: GCN ต่อเฟรม + Transformer (sinusoidal PE)
-    --model hwgat            HWGAT (Patra et al., 2025) โค้ดต้นฉบับ ต้องมี repo sl-hwgat
+    --model pose_tgcn        Pose-TGCN (Li et al., 2020; WLASL)          GCN, node = whole time series
+    --model gcn_transformer  Hybrid: per-frame GCN + Transformer (sinusoidal PE)
+    --model hwgat            HWGAT (Patra et al., 2025), original code; needs the sl-hwgat repo
 
-ต้องรันจากในโฟลเดอร์ spoter/ :
+Run from inside the spoter/ folder:
     cd spoter
     python ../train_models.py --model stgcn --experiment_name tsl_stgcn \
         --train ../data/csv/tsl_train.csv --val ../data/csv/tsl_val.csv --test ../data/csv/tsl_test.csv
@@ -24,7 +24,7 @@ import random
 import sys
 import time
 
-sys.path.insert(0, os.getcwd())  # import โมดูลของ SPOTER จากโฟลเดอร์ spoter/
+sys.path.insert(0, os.getcwd())  # import SPOTER modules from the spoter/ folder
 
 import numpy as np
 import torch
@@ -40,8 +40,8 @@ from spoter.spoter_model import SPOTER
 
 
 # =====================================================================
-# 1) กราฟโครงกระดูก 54 จุด (ลำดับเดียวกับที่ SPOTER ป้อนเข้าโมเดล)
-#    0-11 ลำตัว | 12-32 มือ _0 (ซ้าย) | 33-53 มือ _1 (ขวา)
+# 1) Skeleton graph of 54 keypoints (same order as SPOTER feeds the model)
+#    0-11 body | 12-32 hand _0 (left) | 33-53 hand _1 (right)
 # =====================================================================
 def build_skeleton_edges():
     b = {n: i for i, n in enumerate(BODY_IDENTIFIERS)}
@@ -62,7 +62,7 @@ def build_skeleton_edges():
     for off in (H0, H1):
         E += [(off + h[u], off + h[v]) for u, v in hand]
 
-    # เชื่อมข้อมือของลำตัวกับข้อมือของมือแต่ละข้าง
+    # connect each body wrist to the wrist of its hand
     E += [(b["leftWrist"], H0 + h["wrist"]), (b["rightWrist"], H1 + h["wrist"])]
     return E, H1 + len(HAND_IDENTIFIERS)
 
@@ -77,31 +77,31 @@ def normalized_adjacency(edges, V):
 
 
 # =====================================================================
-# 2.5) การ normalize 3 แบบ (ablation)
-#   frame : แบบ SPOTER — กรอบลำตัวและกรอบมือใหม่ทุกเฟรม (ค่าเริ่มต้น)
-#   clip  : ย้ายจุดอ้างอิงไปที่คอเฉลี่ยของคลิป + หารด้วยความกว้างไหล่ของคลิป (ครั้งเดียวต่อคลิป)
-#   none  : พิกัดดิบของภาพ (แก้แค่สัดส่วนภาพ 16:9 และย้ายกึ่งกลางภาพไปที่ 0)
-#   hwgat : แบบ HWGAT ต้นฉบับ (เติมมือที่หาย + กรอบเดียวทั้งคลิปอิงจมูก/ไหล่, ค่า ~0..1)
-#   bh    : แบบลำตัว–มือ (เสนอในงานนี้ ออกแบบให้เหมาะกับเวกเตอร์การเคลื่อนที่)
-#           1) ปรับสัดส่วนภาพ 16:9  2) เติมทุกจุดที่หายด้วยการประมาณค่าตามเวลา
-#           3) กรอบลำตัวทั้งคลิป: จุดกำเนิด = คอ, หน่วย = ความกว้างไหล่ (ค่ามัธยฐานทั้งคลิป)
-#           4) หมุนให้แนวไหล่ขนานแกนนอน (มุมมัธยฐาน, ไม่เกิน ±30°)
-#           5) มือ 2 ระดับ: ข้อมือของมืออยู่ในกรอบลำตัว, อีก 20 จุดเทียบกับข้อมือ หารด้วยขนาดมือ
-#   bh_norot  : bh แต่ไม่หมุน (ablation ขั้น 4)
-#   bh_global : bh แต่ทุกจุดของมืออยู่ในกรอบลำตัว ไม่แยกรูปมือ (ablation ขั้น 5)
-#   --smooth N: (เฉพาะ bh*) ทำให้เรียบตามเวลาด้วยค่าเฉลี่ยเคลื่อนที่ N เฟรมหลังเติมจุดที่หาย
-#   ทุกแบบใช้ augmentation เดียวกัน (ทำบนพิกัดดิบก่อน normalize) และจุดที่ตรวจไม่เจอ = -0.5 เหมือน SPOTER
+# 2.5) Normalization variants (ablation)
+#   frame : SPOTER style - new body and hand boxes in every frame (default)
+#   clip  : origin at the clip-mean neck, divided by the clip shoulder width (once per clip)
+#   none  : raw image coordinates (only 16:9 aspect correction and centering at 0)
+#   hwgat : original HWGAT (fill missing hands + one box per clip from nose/shoulders, values ~0..1)
+#   bh    : body-hand normalization (proposed here, designed for motion vectors)
+#           1) correct 16:9 aspect  2) fill every missing point by temporal interpolation
+#           3) clip-level body frame: origin = neck, unit = shoulder width (clip median)
+#           4) rotate so that the shoulder line is horizontal (median angle, at most +-30 deg)
+#           5) two-level hands: hand wrist in the body frame, other 20 points relative to the wrist / hand size
+#   bh_norot  : bh without rotation (ablation of step 4)
+#   bh_global : bh with all hand points in the body frame, no separate hand shape (ablation of step 5)
+#   --smooth N: (bh* only) moving average over N frames after filling missing points
+#   All variants use the same augmentation (on raw coordinates before normalization); undetected points = -0.5 as in SPOTER
 # =====================================================================
 # =====================================================================
-# 2.4) การเปลี่ยนความเร็วของคลิป (ใช้ทั้ง augmentation ตอนเทรน และทดสอบความทนต่อความเร็ว)
-#   ทำกับพิกัดดิบ (T,54,2) ที่จุดตรวจไม่เจอ = 0 ก่อน normalize
-#   warp_uniform  : ความเร็ว s เท่าทั้งคลิป (แบบ A) -> ความยาวใหม่ = L / s
-#   warp_rhythm   : เปลี่ยนจังหวะภายในคลิป (แบบ B) ความยาวรวมเท่าเดิม
-#                   profile = "fastslow" (ครึ่งแรกเร็ว r เท่า ครึ่งหลังช้า) | "slowfast" | "random" (สุ่มนุ่มนวล)
+# 2.4) Changing the speed of a clip (used for training augmentation and for speed-robustness tests)
+#   applied to raw coordinates (T,54,2) with undetected points = 0, before normalization
+#   warp_uniform  : speed factor s for the whole clip (test A) -> new length = L / s
+#   warp_rhythm   : change the rhythm inside the clip (test B), total length unchanged
+#                   profile = "fastslow" (first half r times faster, second half slower) | "slowfast" | "random" (smooth random)
 # =====================================================================
 def resample_clip(a, src):
-    """a (T,V,2) พิกัดดิบ, src = ตำแหน่งเฟรม (ทศนิยม) ที่ต้องการ -> (len(src),V,2)
-       ประมาณค่าเชิงเส้น ถ้าเฟรมใดเฟรมหนึ่งที่ใช้ตรวจไม่เจอ (=0) ใช้ค่าจากเฟรมที่ใกล้กว่าแทน"""
+    """a (T,V,2) raw coordinates, src = (fractional) frame positions to sample -> (len(src),V,2)
+       Linear interpolation; if one of the two frames is undetected (=0), the nearer frame is used."""
     T = len(a)
     src = np.clip(np.asarray(src, dtype=np.float64), 0, T - 1)
     lo = np.floor(src).astype(int)
@@ -121,11 +121,11 @@ def warp_uniform(a, s, min_len=8):
 
 
 def _speed_profile(profile, r, n=200, rng=None):
-    """ความเร็วสัมพัทธ์ s(tau) บนเวลาเดิม tau in [0,1] (ค่าเฉลี่ยเรขาคณิต = 1)"""
+    """Relative speed s(tau) on the original time tau in [0,1] (geometric mean = 1)"""
     tau = np.linspace(0, 1, n)
     if profile in ("fastslow", "slowfast"):
-        z = np.tanh((tau - 0.5) / 0.08)                     # ขั้นบันไดแบบนุ่ม -1 -> +1
-        z = -z if profile == "fastslow" else z              # fastslow: ครึ่งแรก log s > 0 (เร็ว)
+        z = np.tanh((tau - 0.5) / 0.08)                     # smooth step -1 -> +1
+        z = -z if profile == "fastslow" else z              # fastslow: log s > 0 (fast) in the first half
     elif profile == "random":
         rng = rng or np.random.default_rng(0)
         z = np.zeros(n)
@@ -138,12 +138,12 @@ def _speed_profile(profile, r, n=200, rng=None):
 
 
 def warp_rhythm(a, profile, r, rng=None):
-    """เปลี่ยนจังหวะ: ช่วงที่เร็วขึ้นใช้เฟรมน้อยลง ช่วงที่ช้าลงใช้เฟรมมากขึ้น ความยาวรวมเท่าเดิม"""
+    """Change the rhythm: faster parts get fewer frames, slower parts more frames; total length unchanged"""
     L = len(a)
     if L < 3 or r == 1:
         return a.copy()
     tau, sp = _speed_profile(profile, r, rng=rng)
-    O = np.concatenate([[0], np.cumsum((1 / sp[1:] + 1 / sp[:-1]) / 2 * np.diff(tau))])   # เวลาใหม่สะสม
+    O = np.concatenate([[0], np.cumsum((1 / sp[1:] + 1 / sp[:-1]) / 2 * np.diff(tau))])   # cumulative new time
     O = O / O[-1]
     src = np.interp(np.linspace(0, 1, L), O, tau) * (L - 1)
     return resample_clip(a, src)
@@ -153,12 +153,12 @@ class TSLDataset(CzechSLRDataset):
     def __init__(self, path, norm="frame", aspect=16 / 9, smooth=0, speed_aug=0.0, **kw):
         super().__init__(path, normalize=(norm == "frame"), **kw)
         self.norm, self.aspect, self.smooth = norm, aspect, smooth
-        self.speed_aug = speed_aug          # >1 = สุ่มความเร็ว [1/a, a] ทั้งคลิปตอนเทรน (คู่เทียบ)
+        self.speed_aug = speed_aug          # >1 = random whole-clip speed in [1/a, a] during training (control)
         b = {n: i for i, n in enumerate(BODY_IDENTIFIERS)}
         self.neck, self.lsh, self.rsh = b["neck"], b["leftShoulder"], b["rightShoulder"]
         self.nose, self.lwr, self.rwr = b["nose"], b["leftWrist"], b["rightWrist"]
         nb = len(BODY_IDENTIFIERS)
-        self.hands = [(nb, nb + 21, self.lwr), (nb + 21, nb + 42, self.rwr)]   # มือซ้าย/ขวา + ข้อมือของลำตัว
+        self.hands = [(nb, nb + 21, self.lwr), (nb + 21, nb + 42, self.rwr)]   # left/right hand + body wrist
         h = {n: i for i, n in enumerate(HAND_IDENTIFIERS)}
         self.h_wrist, self.h_mmcp = h["wrist"], h["middleMCP"]
 
@@ -177,9 +177,9 @@ class TSLDataset(CzechSLRDataset):
         x, y = super().__getitem__(idx)
         if self.norm == "frame":
             return x, y
-        miss = torch.from_numpy((self.data[idx] == 0).all(-1))           # (T,54) จุดที่ตรวจไม่เจอ
-        p = x.clone().float() + 0.5                                      # กลับเป็นพิกัดภาพ (หลัง augmentation)
-        p[..., 0] = p[..., 0] * self.aspect                              # ให้หน่วยแนวนอน = แนวตั้ง
+        miss = torch.from_numpy((self.data[idx] == 0).all(-1))           # (T,54) undetected points
+        p = x.clone().float() + 0.5                                      # back to image coordinates (after augmentation)
+        p[..., 0] = p[..., 0] * self.aspect                              # same unit horizontally and vertically
         if self.norm == "hwgat":
             return self._hwgat(x.clone().float() + 0.5, miss), y
         if self.norm.startswith("bh"):
@@ -189,7 +189,7 @@ class TSLDataset(CzechSLRDataset):
             ok_s = ~(miss[:, self.lsh] | miss[:, self.rsh])
             center = p[ok_n, self.neck].mean(0) if ok_n.any() else p[~miss].mean(0)
             sw = (p[ok_s, self.lsh] - p[ok_s, self.rsh]).norm(dim=-1).median() if ok_s.any() else torch.tensor(0.2)
-            p = (p - center) / (4 * sw.clamp(min=1e-3))                  # ไหล่กว้าง 0.25 ~ สเกลใกล้แบบ frame (0.21)
+            p = (p - center) / (4 * sw.clamp(min=1e-3))                  # shoulders 0.25 wide ~ scale close to 'frame' (0.21)
         else:
             p = p - torch.tensor([0.5 * self.aspect, 0.5])
         p[miss] = -0.5
@@ -197,8 +197,8 @@ class TSLDataset(CzechSLRDataset):
 
     @staticmethod
     def _fill_missing(P, miss):
-        """เติมจุดที่หายของแต่ละจุดด้วยการประมาณค่าเชิงเส้นตามเวลา (ก่อน/หลังช่วงที่เจอ = ค่าที่ใกล้ที่สุด)
-           คืนค่า present (V,) = จุดนั้นเคยถูกตรวจเจอในคลิปหรือไม่"""
+        """Fill missing values of each point by linear interpolation in time (before/after detected span = nearest value).
+           Returns present (V,) = whether the point was ever detected in the clip."""
         T, V = miss.shape
         t = np.arange(T)
         present = np.zeros(V, dtype=bool)
@@ -216,12 +216,12 @@ class TSLDataset(CzechSLRDataset):
         return present
 
     def _bodyhand(self, p, miss):
-        """normalize แบบลำตัว–มือ (ดูคำอธิบายด้านบน) p = พิกัดภาพที่ปรับสัดส่วน 16:9 แล้ว (T,54,2)"""
+        """Body-hand normalization (see above); p = image coordinates corrected to 16:9 (T,54,2)"""
         P = p.numpy().astype(np.float64).copy()
         M = miss.numpy()
         T = len(P)
         present = self._fill_missing(P, M)
-        # มือที่ไม่เคยเจอเลยทั้งคลิป -> วางทุกจุดไว้ที่ข้อมือของลำตัว (รูปมือ = 0)
+        # a hand never detected in the clip -> all its points at the body wrist (hand shape = 0)
         for a, b, wr in self.hands:
             if not present[a:b].any():
                 P[:, a:b] = P[:, wr:wr + 1]
@@ -231,8 +231,8 @@ class TSLDataset(CzechSLRDataset):
             Q = np.pad(P, ((pad, self.smooth - 1 - pad), (0, 0), (0, 0)), mode="edge")
             P = np.stack([np.stack([np.convolve(Q[:, j, c], k, mode="valid") for c in range(2)], -1)
                           for j in range(P.shape[1])], 1)
-        # กรอบลำตัวทั้งคลิป (ค่ามัธยฐาน -> ทนต่อเฟรมที่ตรวจจับผิด)
-        sh = P[:, self.lsh] - P[:, self.rsh]                            # เวกเตอร์ไหล่ (T,2)
+        # clip-level body frame (median -> robust to frames with wrong detections)
+        sh = P[:, self.lsh] - P[:, self.rsh]                            # shoulder vector (T,2)
         sw = float(np.median(np.linalg.norm(sh, axis=-1)))
         sw = sw if sw > 1e-3 else 0.2
         origin = np.median(P[:, self.neck], axis=0)
@@ -240,24 +240,24 @@ class TSLDataset(CzechSLRDataset):
         if self.norm != "bh_norot":
             v = np.median(sh, axis=0)
             if abs(v[0]) > 1e-6:
-                theta = float(np.clip(np.arctan(v[1] / v[0]), -np.pi / 6, np.pi / 6))   # ไม่กลับหัว
+                theta = float(np.clip(np.arctan(v[1] / v[0]), -np.pi / 6, np.pi / 6))   # never upside down
         c, s_ = np.cos(-theta), np.sin(-theta)
         R = np.array([[c, -s_], [s_, c]])
         out = ((P - origin) @ R.T) / sw
         if self.norm != "bh_global":
             for a, b, wr in self.hands:
-                w = P[:, a + self.h_wrist]                              # ข้อมือของมือ (T,2)
+                w = P[:, a + self.h_wrist]                              # hand wrist (T,2)
                 hs = np.linalg.norm(P[:, a + self.h_mmcp] - w, axis=-1)
                 hsz = float(np.median(hs))
                 rel = ((P[:, a:b] - w[:, None]) @ R.T) / (hsz if hsz > 1e-4 else 1.0)
-                rel[:, self.h_wrist] = out[:, a + self.h_wrist]          # ข้อมือ = ตำแหน่งมือในกรอบลำตัว
+                rel[:, self.h_wrist] = out[:, a + self.h_wrist]          # wrist = hand position in the body frame
                 out[:, a:b] = rel
         return torch.from_numpy(out).float()
 
     def _hwgat(self, p, miss):
-        """เตรียมข้อมูลแบบ HWGAT ต้นฉบับ (HandCorrection + NormalizeKeypoints ของ sl-hwgat):
-           - มือที่ตรวจไม่เจอ: ประมาณค่าเชิงเส้นระหว่างเฟรมที่เจอมือ, ก่อน/หลังช่วงนั้นใช้ตำแหน่งข้อมือของลำตัว
-           - กรอบเดียวทั้งคลิปจากเฟรมแรกที่เจอจมูก+ไหล่: มุมซ้ายบน = จมูก - (3u, 2u), ด้านละ 6u (u = ความกว้างไหล่)"""
+        """Original HWGAT preprocessing (HandCorrection + NormalizeKeypoints of sl-hwgat):
+           - undetected hands: linear interpolation between frames with the hand; before/after that span, the body wrist
+           - one box per clip from the first frame with nose + shoulders: top-left = nose - (3u, 2u), side 6u (u = shoulder width)"""
         P = p.numpy().copy()
         T = len(P)
         t = np.arange(T)
@@ -280,13 +280,13 @@ class TSLDataset(CzechSLRDataset):
 
 
 # =====================================================================
-# 2) ข้อมูล: pad คลิปให้ยาวเท่ากันใน batch + mask
+# 2) Data: pad clips in a batch to the same length + mask
 # =====================================================================
 def collate_pad(batch):
     xs, ys = zip(*batch)
     T = max(x.shape[0] for x in xs)
     out = torch.zeros(len(xs), T, *xs[0].shape[1:], dtype=torch.float32)
-    mask = torch.ones(len(xs), T, dtype=torch.bool)  # True = เฟรมที่ pad
+    mask = torch.ones(len(xs), T, dtype=torch.bool)  # True = padded frame
     for i, x in enumerate(xs):
         out[i, : x.shape[0]] = x.float()
         mask[i, : x.shape[0]] = False
@@ -294,7 +294,7 @@ def collate_pad(batch):
 
 
 def add_velocity(x, mask):
-    """x (B,T,V,2) -> (B,T,V,4) = ตำแหน่ง + ความเร็ว (ผลต่างกับเฟรมก่อนหน้า)"""
+    """x (B,T,V,2) -> (B,T,V,4) = position + velocity (difference to the previous frame)"""
     vel = torch.zeros_like(x)
     vel[:, 1:] = x[:, 1:] - x[:, :-1]
     vel[mask] = 0
@@ -303,12 +303,12 @@ def add_velocity(x, mask):
 
 
 # ---------------------------------------------------------------------
-# Motion-vector representation (แนวคิดหลักของงาน)
-#   แบ่งคลิปเป็น K ช่วงด้วย "นาฬิกาการเคลื่อนไหว" ร่วมกันทุกจุด (ระยะสะสมที่แขนทั้งสองข้างเคลื่อนที่)
-#   แล้วแทนแต่ละช่วงของทุกจุดด้วยเวกเตอร์การกระจัด (dx, dy) [+ ตำแหน่งเริ่มของช่วง (x, y)]
-#   -> ไม่ขึ้นกับความเร็วในการทำท่า, ทุกคลิปยาว K เท่ากัน, feature เล็กลง
-#   segment="time" = แบ่งตามเวลาเท่า ๆ กัน (ใช้เป็น ablation)
-#   alpha (clock_mix) = ผสมนาฬิกาการเคลื่อนไหวกับนาฬิกาเวลา เพื่อให้ช่วงค้างท่า (hold) ไม่ถูกบีบหายไป
+# Motion-vector representation (core idea of this work)
+#   split the clip into K segments with a clock shared by all points (time, or cumulative motion of both arms)
+#   and represent each segment of each point by its displacement (dx, dy) [+ start position (x, y) or bone vector]
+#   -> every clip has K steps, independent of its length; features are small
+#   segment="time" = equal-duration segments (time clock); segment="motion" = motion clock
+#   alpha (clock_mix) = mix of motion clock and time clock, so that holds are not squeezed away
 # ---------------------------------------------------------------------
 _ARM_IDX = None
 
@@ -325,7 +325,7 @@ FEAT_CHANNELS = {"disp": 2, "disp_pos": 4, "disp_bone": 4, "disp_pos_bone": 6}
 
 
 def _parents():
-    """จุดแม่ของแต่ละจุดในโครงกระดูก (ต้นไม้ BFS จากคอ) ใช้สร้างเวกเตอร์กระดูก = จุด - จุดแม่"""
+    """Parent of each keypoint in the skeleton (BFS tree from the neck); bone vector = point - parent"""
     if not hasattr(_parents, "cache"):
         edges, V = build_skeleton_edges()
         adj = {i: [] for i in range(V)}
@@ -343,12 +343,12 @@ def _parents():
 
 
 def motion_vectors(x, mask, K, segment="motion", feat="disp_pos", alpha=1.0):
-    """x (B,T,54,2), mask (B,T) -> tokens (B,K,54,C), mask ใหม่ (B,K) ทั้งหมด False
-       C = 2 (dx,dy) ถ้า feat="disp" | 4 (dx,dy,x,y) ถ้า feat="disp_pos"
-           | 4 (dx,dy,bx,by) ถ้า feat="disp_bone" (bx,by = เวกเตอร์กระดูก จุด - จุดแม่ ณ ต้นช่วง; ไม่ใช้พิกัดสัมบูรณ์)
-           | 6 (dx,dy,x,y,bx,by) ถ้า feat="disp_pos_bone"
-       คำนวณพร้อมกันทั้ง batch (ไม่มี loop รายคลิป และไม่ดึงค่าจาก GPU กลับมา CPU ระหว่างคำนวณ)
-       ให้ผลเท่ากับเวอร์ชันวนทีละคลิป (_motion_vectors_loop) ทุกค่า"""
+    """x (B,T,54,2), mask (B,T) -> tokens (B,K,54,C), new mask (B,K) all False
+       C = 2 (dx,dy) if feat="disp" | 4 (dx,dy,x,y) if feat="disp_pos"
+           | 4 (dx,dy,bx,by) if feat="disp_bone" (bx,by = bone vector point - parent at the segment start; no absolute position)
+           | 6 (dx,dy,x,y,bx,by) if feat="disp_pos_bone"
+       Computed for the whole batch at once (no per-clip loop, no GPU-to-CPU transfers).
+       Gives exactly the same values as the per-clip version (_motion_vectors_loop)."""
     B, T, V, _ = x.shape
     dev = x.device
     H0, H1 = len(BODY_IDENTIFIERS), len(BODY_IDENTIFIERS) + len(HAND_IDENTIFIERS)
@@ -357,22 +357,22 @@ def motion_vectors(x, mask, K, segment="motion", feat="disp_pos", alpha=1.0):
     ar = torch.arange(T, device=dev)
     valid = ar[None] < L[:, None]                                      # (B,T)
 
-    # นาฬิกาเวลา: t/(L-1) ในช่วงที่มีข้อมูล, หลังจากนั้น = 1
+    # time clock: t/(L-1) within the valid frames, 1 afterwards
     t_clock = (ar[None].float() / Lm1[:, None].float()).clamp(max=1.0)
     clock = t_clock
     if segment == "motion" and alpha > 0:
         arm = _arm_idx()
         d = (x[:, 1:, arm] - x[:, :-1, arm]).norm(dim=-1).sum(-1)      # (B,T-1)
-        d = d * valid[:, 1:]                                           # ไม่นับเฟรมที่ pad
+        d = d * valid[:, 1:]                                           # ignore padded frames
         s = torch.cat([d.new_zeros(B, 1), d.cumsum(1)], 1)            # (B,T)
-        total = s.gather(1, (L - 1)[:, None])                          # ระยะรวมของแต่ละคลิป
+        total = s.gather(1, (L - 1)[:, None])                          # total motion of each clip
         moving = (total > 1e-6) & (L[:, None] > 1)
         m_clock = torch.where(moving, s / total.clamp(min=1e-12), t_clock).clamp(max=1.0)
-        # นาฬิกาแบบผสม (hold-aware): alpha=1 ตามการเคลื่อนไหวล้วน, alpha=0 ตามเวลาล้วน
+        # mixed (hold-aware) clock: alpha=1 pure motion, alpha=0 pure time
         clock = alpha * m_clock + (1 - alpha) * t_clock
     clock = torch.where(valid, clock, torch.ones_like(clock)).contiguous()
 
-    # หา t (เศษส่วนเฟรม) ที่ clock(t) = u_k ด้วยการประมาณค่าเชิงเส้น
+    # find t (fractional frame) with clock(t) = u_k by linear interpolation
     u = torch.linspace(0, 1, K + 1, device=dev).expand(B, K + 1).contiguous()
     j = torch.searchsorted(clock, u, right=True)
     j = torch.minimum(j.clamp(min=1), Lm1[:, None])
@@ -385,12 +385,12 @@ def motion_vectors(x, mask, K, segment="motion", feat="disp_pos", alpha=1.0):
     g = lambda idx: x.gather(1, idx[..., None, None].expand(-1, -1, V, x.shape[-1]))  # noqa: E731
     P = g(lo) * (1 - w) + g(hi) * w                                     # (B,K+1,V,2)
     disp = P[:, 1:] - P[:, :-1]
-    # มือที่ตรวจไม่เจอ (SPOTER เก็บเป็น -0.5 ทุกจุด) -> ไม่นับการกระจัดของมือนั้นในช่วงนั้น
+    # undetected hand (SPOTER stores -0.5 for all its points) -> ignore its displacement in that segment
     for a, b in ((H0, H0 + 21), (H1, H1 + 21)):
         miss = ((P[:, :, a:b] + 0.5).abs() < 0.02).all(-1).all(-1)    # (B,K+1)
         drop = (miss[:, 1:] | miss[:, :-1])[..., None, None]
         disp[:, :, a:b] = torch.where(drop, torch.zeros_like(disp[:, :, a:b]), disp[:, :, a:b])
-    disp = disp * K                                                     # คูณ K ให้ขนาดไม่เล็กเกินไปเมื่อ K มาก
+    disp = disp * K                                                     # multiply by K so values stay large enough for large K
     pos = P[:, :-1]
     if feat == "disp":
         out = disp
@@ -403,8 +403,8 @@ def motion_vectors(x, mask, K, segment="motion", feat="disp_pos", alpha=1.0):
 
 
 def _motion_vectors_loop(x, mask, K, segment="motion", feat="disp_pos", alpha=1.0):
-    """x (B,T,54,2), mask (B,T) -> tokens (B,K,54,C), mask ใหม่ (B,K) ทั้งหมด False
-       C = 2 (dx,dy) ถ้า feat="disp" | 4 (dx,dy,x,y) ถ้า feat="disp_pos" """
+    """x (B,T,54,2), mask (B,T) -> tokens (B,K,54,C), new mask (B,K) all False
+       C = 2 (dx,dy) if feat="disp" | 4 (dx,dy,x,y) if feat="disp_pos" """
     B, T, V, _ = x.shape
     H0, H1 = len(BODY_IDENTIFIERS), len(BODY_IDENTIFIERS) + len(HAND_IDENTIFIERS)
     lengths = (~mask).sum(1)
@@ -418,12 +418,12 @@ def _motion_vectors_loop(x, mask, K, segment="motion", feat="disp_pos", alpha=1.
             d = (xi[1:, _arm_idx()] - xi[:-1, _arm_idx()]).norm(dim=-1).sum(-1)
             s = torch.cat([d.new_zeros(1), d.cumsum(0)])
             m_clock = s / s[-1] if s[-1] > 1e-6 else t_clock
-            # นาฬิกาแบบผสม (hold-aware): alpha=1 ตามการเคลื่อนไหวล้วน, alpha=0 ตามเวลาล้วน
-            # ค่าระหว่างกลางทำให้ช่วงค้างท่า (hold) ยังได้ช่วงตามเวลาที่ค้าง เก็บรูปมือ/ตำแหน่งไว้ได้
+            # mixed (hold-aware) clock: alpha=1 pure motion, alpha=0 pure time
+            # intermediate values keep segments on holds, preserving hand shape and position
             clock = alpha * m_clock + (1 - alpha) * t_clock
         else:
             clock = t_clock
-        # เวลา (เศษส่วนเฟรม) ที่ขอบช่วง: หา t ที่ clock(t) = u_k ด้วยการประมาณค่าเชิงเส้น
+        # time (fractional frame) at segment boundaries: t with clock(t) = u_k by linear interpolation
         j = torch.searchsorted(clock.contiguous(), u, right=True).clamp(1, max(L - 1, 1))
         c0, c1 = clock[j - 1], clock[j]
         t = (j - 1).float() + ((u - c0) / (c1 - c0).clamp(min=1e-9)).clamp(0, 1)
@@ -431,11 +431,11 @@ def _motion_vectors_loop(x, mask, K, segment="motion", feat="disp_pos", alpha=1.
         lo = t.floor().long(); hi = (lo + 1).clamp(max=L - 1); w = (t - lo.float())[:, None, None]
         P = xi[lo] * (1 - w) + xi[hi] * w                              # (K+1, V, 2)
         disp = P[1:] - P[:-1]
-        # มือที่ตรวจไม่เจอ (SPOTER เก็บเป็น -0.5 ทุกจุด) -> ไม่นับการกระจัดของมือนั้นในช่วงนั้น
+        # undetected hand (SPOTER stores -0.5 for all its points) -> ignore its displacement in that segment
         for a, b in ((H0, H0 + 21), (H1, H1 + 21)):
             miss = ((P[:, a:b] + 0.5).abs() < 0.02).all(-1).all(-1)    # (K+1,)
             disp[miss[1:] | miss[:-1], a:b] = 0
-        out[i, :, :, :2] = disp * K                                    # คูณ K ให้ขนาดไม่เล็กเกินไปเมื่อ K มาก
+        out[i, :, :, :2] = disp * K                                    # multiply by K so values stay large enough for large K
         if feat == "disp_pos":
             out[i, :, :, 2:] = P[:-1]
     return out, torch.zeros(B, K, dtype=torch.bool, device=x.device)
@@ -450,14 +450,14 @@ def sinusoidal_pe(T, d, device):
 
 
 # =====================================================================
-# 3) โมเดล
+# 3) Models
 # =====================================================================
 class SpoterWrapper(nn.Module):
-    """SPOTER ต้นฉบับ รับ batch + mask (ผลเท่ากับป้อนทีละคลิป)"""
+    """Original SPOTER with batch + mask (same result as feeding one clip at a time)"""
 
     def __init__(self, num_classes, in_ch=2):
         super().__init__()
-        assert in_ch == 2, "SPOTER ต้นฉบับรับเฉพาะตำแหน่ง (x,y)"
+        assert in_ch == 2, "original SPOTER takes positions (x,y) only"
         self.m = SPOTER(num_classes=num_classes, hidden_dim=108)
 
     def forward(self, x, mask):
@@ -469,7 +469,7 @@ class SpoterWrapper(nn.Module):
 
 
 class GraphConv(nn.Module):
-    """Spatial graph convolution: A (คงที่ ตามโครงกระดูก) + B (เรียนรู้ได้ ให้โมเดลสร้างเส้นเชื่อมเพิ่มเอง)"""
+    """Spatial graph convolution: A (fixed skeleton) + B (learnable, lets the model add connections)"""
 
     def __init__(self, cin, cout, A):
         super().__init__()
@@ -496,14 +496,14 @@ class STGCNBlock(nn.Module):
         self.stride = stride
 
     def forward(self, x, valid):  # valid (B,1,T,1)
-        y = self.relu(self.tcn(self.gcn(x) * valid) + self.res(x))  # mask ก่อน temporal conv กันข้อมูลจากเฟรม pad
+        y = self.relu(self.tcn(self.gcn(x) * valid) + self.res(x))  # mask before temporal conv to block padded frames
         if self.stride > 1:
             valid = valid[:, :, :: self.stride]
         return y * valid, valid
 
 
 class STGCN(nn.Module):
-    """ST-GCN (Yan et al., AAAI 2018) แบบย่อ + adaptive adjacency (แนว 2s-AGCN)"""
+    """ST-GCN (Yan et al., AAAI 2018), compact version + adaptive adjacency (as in 2s-AGCN)"""
 
     def __init__(self, num_classes, A, in_ch=2):
         super().__init__()
@@ -528,8 +528,8 @@ class STGCN(nn.Module):
 
 
 class GCNTransformer(nn.Module):
-    """Hybrid: GCN ต่อเฟรมเรียนรู้รูปมือ/ท่าทางจากโครงกระดูก -> เวกเตอร์ต่อเฟรม
-       แล้ว Transformer encoder (sinusoidal PE + CLS token) เรียนรู้ลำดับเวลา"""
+    """Hybrid: a per-frame GCN learns hand shape/pose from the skeleton -> one vector per frame,
+       then a Transformer encoder (sinusoidal PE + CLS token) models the sequence"""
 
     def __init__(self, num_classes, A, in_ch=2, d=256, layers=4, heads=8):
         super().__init__()
@@ -544,7 +544,7 @@ class GCNTransformer(nn.Module):
         self.norm = nn.LayerNorm(d)
         self.fc = nn.Linear(d, num_classes)
 
-    def _g(self, x, g, n):  # x (B,C,T,V) -> graph conv -> LayerNorm ต่อ node -> GELU
+    def _g(self, x, g, n):  # x (B,C,T,V) -> graph conv -> LayerNorm per node -> GELU
         y = g(x).permute(0, 2, 3, 1)
         return torch.nn.functional.gelu(n(y)).permute(0, 3, 1, 2)
 
@@ -564,9 +564,9 @@ class GCNTransformer(nn.Module):
 
 
 # ---------------------------------------------------------------------
-# ตัวช่วย: ทำให้คลิปยาวคงที่ N เฟรม (สำหรับโมเดลที่ต้องการความยาวตายตัว)
-#   ยาวกว่า N -> สุ่มเฟรมห่างเท่ากัน | สั้นกว่า N -> วางไว้กลาง เติมด้วยเฟรมแรก/เฟรมสุดท้าย
-#   (ตามวิธี TemporalSample ของ HWGAT และการเลือก 50 เฟรมของ Pose-TGCN)
+# Helper: fixed clip length of N frames (for models that need a fixed length)
+#   longer than N -> evenly spaced random frames | shorter than N -> centered, padded with the first/last frame
+#   (as TemporalSample of HWGAT and the 50-frame selection of Pose-TGCN)
 # ---------------------------------------------------------------------
 def resample_fixed(x, mask, N):
     B, T = x.shape[:2]
@@ -587,8 +587,8 @@ def resample_fixed(x, mask, N):
 
 
 # ---------------------------------------------------------------------
-# RNN: MediaPipe keypoints + LSTM/GRU แบบที่งานภาษามือไทยใช้
-#   (Jintanachaiwat et al., 2024; ธรรมสิทธิ์ & สมพงษ์)
+# RNN: MediaPipe keypoints + LSTM/GRU as used in Thai sign language work
+#   (Jintanachaiwat et al., 2024; Thammasit & Sompong)
 # ---------------------------------------------------------------------
 class RNNClassifier(nn.Module):
     def __init__(self, num_classes, in_ch=2, cell="lstm", hidden=256, layers=2, V=54):
@@ -605,12 +605,12 @@ class RNNClassifier(nn.Module):
         packed = nn.utils.rnn.pack_padded_sequence(h, lengths, batch_first=True, enforce_sorted=False)
         out, _ = self.rnn(packed)
         out, _ = nn.utils.rnn.pad_packed_sequence(out, batch_first=True, total_length=T)
-        last = out[torch.arange(B, device=x.device), (lengths - 1).to(x.device)]  # hidden ของเฟรมจริงเฟรมสุดท้าย
+        last = out[torch.arange(B, device=x.device), (lengths - 1).to(x.device)]  # hidden state of the last real frame
         return self.fc(last)
 
 
 # ---------------------------------------------------------------------
-# Encoder-only Transformer บน keypoint (แนว Woods & Rana, 2023)
+# Encoder-only Transformer on keypoints (as in Woods & Rana, 2023)
 # ---------------------------------------------------------------------
 class EncoderTransformer(nn.Module):
     def __init__(self, num_classes, in_ch=2, d=128, layers=4, heads=8, V=54):
@@ -631,9 +631,9 @@ class EncoderTransformer(nn.Module):
 
 
 # ---------------------------------------------------------------------
-# Pose-TGCN (Li et al., WACV 2020 — baseline ของ WLASL) แบบเขียนใหม่ตามแนวต้นฉบับ:
-#   ทุก node = ข้อต่อ, feature ของ node = พิกัดของทุกเฟรม (50 เฟรม x C) ต่อกัน,
-#   graph conv ที่มี adjacency เรียนรู้ได้ทั้งหมด + residual block
+# Pose-TGCN (Li et al., WACV 2020 - WLASL baseline), re-implemented after the original:
+#   every node = joint, node feature = its coordinates over all frames (50 frames x C) concatenated,
+#   graph conv with a fully learnable adjacency + residual blocks
 # ---------------------------------------------------------------------
 class GraphConvAtt(nn.Module):
     def __init__(self, cin, cout, V):
@@ -674,7 +674,7 @@ class PoseTGCN(nn.Module):
     def forward(self, x, mask):
         x = resample_fixed(x, mask, self.frames)                  # (B,50,V,C)
         B, N, V, C = x.shape
-        h = x.permute(0, 2, 1, 3).reshape(B, V, N * C)           # node feature = ทั้งลำดับเวลา
+        h = x.permute(0, 2, 1, 3).reshape(B, V, N * C)           # node feature = whole time series
         h = self.g_in(h)
         h = self.drop(self.act(self.b_in(h.reshape(B, -1)).reshape(B, V, -1)))
         for blk in self.blocks:
@@ -683,9 +683,9 @@ class PoseTGCN(nn.Module):
 
 
 # ---------------------------------------------------------------------
-# HWGAT / HWGATE (Patra et al., 2025) — ใช้โค้ดต้นฉบับจาก github.com/suvajit-patra/sl-hwgat
-#   แปลง 54 จุดของเรา -> 29 จุดตามที่ HWGAT ใช้ -> 4 หน้าต่าง x 16 จุด = 64 จุด
-#   และทำให้ยาวคงที่ 64 เฟรม (src_len ของ HWGAT สำหรับ WLASL/AUTSL/LSA64)
+# HWGAT / HWGATE (Patra et al., 2025) - original code from github.com/suvajit-patra/sl-hwgat
+#   map our 54 points -> the 29 points used by HWGAT -> 4 windows x 16 points = 64 points
+#   and a fixed length of 64 frames (src_len of HWGAT for WLASL/AUTSL/LSA64)
 # ---------------------------------------------------------------------
 def _hwgat_index_map():
     b = {n: i for i, n in enumerate(BODY_IDENTIFIERS)}
@@ -699,13 +699,13 @@ def _hwgat_index_map():
     head, l_arm, r_arm = [0, 1, 2], [3, 5, 7], [4, 6, 8]
     l_hand, r_hand = list(range(9, 19)), list(range(19, 29))
     windows = [head + l_arm + l_hand, head + r_arm + r_hand, head + l_arm + r_hand, head + r_arm + l_hand]
-    return [kp29[i] for w in windows for i in w]  # 64 ดัชนีใน 54 จุดของเรา
+    return [kp29[i] for w in windows for i in w]  # 64 indices into our 54 points
 
 
 def _load_hwgat(hwgat_dir):
     import importlib.util
     import types
-    try:  # HWGAT ใช้แค่ trunc_normal_ จาก timm ถ้าไม่มี timm ก็ใช้ของ PyTorch แทน
+    try:  # HWGAT only needs trunc_normal_ from timm; without timm the PyTorch version is used
         import timm.models.layers  # noqa: F401
     except ImportError:
         timm = types.ModuleType("timm"); timm.models = types.ModuleType("timm.models")
@@ -716,8 +716,8 @@ def _load_hwgat(hwgat_dir):
     for name in ("HWGATE", "model_params"):
         path = os.path.join(hwgat_dir, "models", name + ".py")
         if not os.path.exists(path):
-            raise FileNotFoundError(f"ไม่พบ {path} — ดาวน์โหลด github.com/suvajit-patra/sl-hwgat "
-                                    f"แล้วระบุ --hwgat_dir ให้ชี้ไปที่โฟลเดอร์ sl-hwgat/hwgat")
+            raise FileNotFoundError(f"{path} not found - download github.com/suvajit-patra/sl-hwgat "
+                                    f"and point --hwgat_dir to its sl-hwgat/hwgat folder")
         spec = importlib.util.spec_from_file_location("hwgat_" + name, path)
         mods[name] = importlib.util.module_from_spec(spec); spec.loader.exec_module(mods[name])
     return mods["HWGATE"].Model, mods["model_params"].HWGATEParams
@@ -728,7 +728,7 @@ class HWGATWrapper(nn.Module):
         super().__init__()
         Model, Params = _load_hwgat(hwgat_dir)
         prm = Params({"src_len": frames, "num_class": num_classes}, in_ch, device)
-        self.m = Model(*prm.get_model_params())   # ค่าตั้งต้นตามต้นฉบับ (embed 128, depths [2,2,4], heads [2,4,8])
+        self.m = Model(*prm.get_model_params())   # original defaults (embed 128, depths [2,2,4], heads [2,4,8])
         self.register_buffer("idx", torch.tensor(_hwgat_index_map()))
         self.frames = frames
 
@@ -738,7 +738,7 @@ class HWGATWrapper(nn.Module):
 
 
 class MLPClassifier(nn.Module):
-    """MLP บนเวกเตอร์การเคลื่อนที่ที่แบนเป็นเวกเตอร์ยาว K*54*C (ใช้ได้เฉพาะข้อมูลเข้าความยาวคงที่)"""
+    """MLP on motion vectors flattened to length K*54*C (fixed-length input only)"""
 
     def __init__(self, num_classes, in_dim, hidden=(1024, 512), p=0.5):
         super().__init__()
@@ -751,8 +751,8 @@ class MLPClassifier(nn.Module):
     def forward(self, x, mask):
         x = x.reshape(x.shape[0], -1)
         if self.training and x.shape[0] == 1:
-            # batch สุดท้ายเหลือ 1 คลิป (เช่น train 2,833 คลิป, batch 16) -> BatchNorm คำนวณสถิติไม่ได้
-            # ใช้สถิติสะสมแทนเฉพาะ batch นี้ (ไม่เปลี่ยนผลของ fold อื่น)
+            # the last batch has a single clip (e.g. train 2,833 clips, batch 16) -> BatchNorm cannot compute statistics
+            # use running statistics for this batch only (does not change the results of other folds)
             self.net.eval()
             out = self.net(x)
             self.net.train()
@@ -774,20 +774,20 @@ def build_model(name, num_classes, in_ch, hwgat_dir="../sl-hwgat/hwgat", device=
     edges, V = build_skeleton_edges()
     if name == "mlp":
         if not K:
-            raise SystemExit("mlp ใช้ได้เฉพาะกับเวกเตอร์การเคลื่อนที่ (--motion_k)")
+            raise SystemExit("mlp works only with motion vectors (--motion_k)")
         return MLPClassifier(num_classes, K * V * in_ch)
     A = normalized_adjacency(edges, V)
     if name == "stgcn":
         return STGCN(num_classes, A, in_ch)
     if name == "gcn_transformer":
         return GCNTransformer(num_classes, A, in_ch)
-    if name == "gcn_transformer_s":                       # ขนาดเล็ก: d=128, 2 ชั้น, 4 heads
+    if name == "gcn_transformer_s":                       # small: d=128, 2 layers, 4 heads
         return GCNTransformer(num_classes, A, in_ch, d=128, layers=2, heads=4)
     raise ValueError(name)
 
 
 # =====================================================================
-# 4) เทรน / ประเมินผล (เหมือนกันทุกโมเดล)
+# 4) Training / evaluation (identical for all models)
 # =====================================================================
 @torch.no_grad()
 def evaluate(model, loader, device, prep):
@@ -808,31 +808,31 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", choices=["spoter", "lstm", "gru", "transformer", "stgcn", "pose_tgcn",
                                         "gcn_transformer", "gcn_transformer_s", "mlp", "hwgat"], required=True)
-    ap.add_argument("--hwgat_dir", default="../sl-hwgat/hwgat", help="โฟลเดอร์ hwgat ของ repo sl-hwgat")
+    ap.add_argument("--hwgat_dir", default="../sl-hwgat/hwgat", help="hwgat folder of the sl-hwgat repo")
     ap.add_argument("--experiment_name", default=None)
     ap.add_argument("--train", required=True)
     ap.add_argument("--val", required=True)
     ap.add_argument("--test", required=True)
     ap.add_argument("--num_classes", type=int, default=184)
-    ap.add_argument("--velocity", action="store_true", help="เพิ่มความเร็วข้อต่อเป็น feature (ไม่ใช้กับ spoter)")
+    ap.add_argument("--velocity", action="store_true", help="add joint velocity as a feature (not for spoter)")
     ap.add_argument("--norm", choices=["frame", "clip", "none", "hwgat", "bh", "bh_norot", "bh_global"],
                     default="frame",
-                    help="frame = SPOTER ทีละเฟรม | clip = ครั้งเดียวต่อคลิป | none = พิกัดดิบ | hwgat = แบบ HWGAT ต้นฉบับ"
-                         " | bh = ลำตัว–มือ (bh_norot, bh_global = ablation)")
-    ap.add_argument("--smooth", type=int, default=0, help="(เฉพาะ bh*) ค่าเฉลี่ยเคลื่อนที่ N เฟรม, 0 = ไม่ทำ")
+                    help="frame = SPOTER per frame | clip = once per clip | none = raw coordinates | hwgat = original HWGAT"
+                         " | bh = body-hand (bh_norot, bh_global = ablations)")
+    ap.add_argument("--smooth", type=int, default=0, help="(bh* only) moving average over N frames, 0 = off")
     ap.add_argument("--speed_aug", type=float, default=0.0,
-                    help="augmentation ความเร็วตอนเทรน: สุ่มยืด/หดทั้งคลิป [1/a, a] เท่า (0 = ไม่ใช้)")
+                    help="training speed augmentation: random whole-clip stretch in [1/a, a] (0 = off)")
     ap.add_argument("--optimizer", choices=["adam", "adamw"], default="adam")
     ap.add_argument("--scheduler", choices=["none", "cosine"], default="none",
-                    help="cosine = CosineAnnealingLR(T_max=20) แบบ HWGAT ต้นฉบับ")
-    ap.add_argument("--aspect", type=float, default=16 / 9, help="สัดส่วนภาพ กว้าง/สูง (วิดีโอ 1280x720)")
-    ap.add_argument("--motion_k", type=int, default=0, help="แทนคลิปด้วยเวกเตอร์การเคลื่อนที่ K ช่วง (0 = ไม่ใช้)")
-    ap.add_argument("--segment", choices=["motion", "time"], default="motion", help="แบ่งช่วงตามการเคลื่อนไหวหรือตามเวลา")
+                    help="cosine = CosineAnnealingLR(T_max=20) as in the original HWGAT")
+    ap.add_argument("--aspect", type=float, default=16 / 9, help="image aspect ratio width/height (1280x720 videos)")
+    ap.add_argument("--motion_k", type=int, default=0, help="represent a clip by motion vectors over K segments (0 = off)")
+    ap.add_argument("--segment", choices=["motion", "time"], default="motion", help="segment by motion (motion clock) or by time (time clock)")
     ap.add_argument("--clock_mix", type=float, default=1.0,
-                    help="alpha ของนาฬิกาผสม: 1 = ตามการเคลื่อนไหวล้วน, 0 = ตามเวลาล้วน, 0.5 = ผสม (hold-aware)")
+                    help="alpha of the mixed clock: 1 = pure motion, 0 = pure time, 0.5 = mixed (hold-aware)")
     ap.add_argument("--motion_feat", choices=list(FEAT_CHANNELS), default="disp_pos",
-                    help="disp = (dx,dy) | disp_pos = (dx,dy) + ตำแหน่งเริ่มของช่วง | disp_bone = (dx,dy) + เวกเตอร์กระดูก"
-                         " | disp_pos_bone = ทั้งสามอย่าง")
+                    help="disp = (dx,dy) | disp_pos = (dx,dy) + segment start position | disp_bone = (dx,dy) + bone vector"
+                         " | disp_pos_bone = all three")
     ap.add_argument("--epochs", type=int, default=80)
     ap.add_argument("--batch_size", type=int, default=16)
     ap.add_argument("--lr", type=float, default=1e-4)
@@ -853,17 +853,17 @@ def main():
     test_set = TSLDataset(args.test, norm=args.norm, aspect=args.aspect, smooth=args.smooth)
     g = torch.Generator(); g.manual_seed(args.seed)
     kw = dict(collate_fn=collate_pad, num_workers=args.workers, persistent_workers=args.workers > 0)
-    # ถ้า batch สุดท้ายของ train เหลือ 1 คลิป ให้ทิ้งไป (BatchNorm1d ของ Pose-TGCN คำนวณสถิติจาก 1 ตัวอย่างไม่ได้)
-    # กรณีอื่นไม่เปลี่ยนอะไร ผลของงานที่รันไปแล้วจึงเหมือนเดิม
+    # if the last training batch has a single clip, drop it (BatchNorm1d of Pose-TGCN cannot use 1 sample)
+    # nothing changes otherwise, so earlier results are unaffected
     drop1 = len(train_set) % args.batch_size == 1
     if drop1:
-        print(f"train {len(train_set)} คลิป % batch {args.batch_size} = 1 -> ทิ้ง batch สุดท้ายที่มี 1 คลิป", flush=True)
+        print(f"train {len(train_set)} clips % batch {args.batch_size} = 1 -> dropping the last 1-clip batch", flush=True)
     train_loader = DataLoader(train_set, batch_size=args.batch_size, shuffle=True, generator=g, drop_last=drop1, **kw)
     val_loader = DataLoader(val_set, batch_size=64, shuffle=False, **kw)
     test_loader = DataLoader(test_set, batch_size=64, shuffle=False, **kw)
 
     if args.motion_k and args.velocity:
-        raise SystemExit("ใช้ --motion_k กับ --velocity พร้อมกันไม่ได้")
+        raise SystemExit("--motion_k cannot be combined with --velocity")
     if args.motion_k:
         in_ch = FEAT_CHANNELS[args.motion_feat]
         prep = lambda x, m: motion_vectors(x, m, args.motion_k, args.segment, args.motion_feat, args.clock_mix)  # noqa: E731
@@ -911,7 +911,7 @@ def main():
         print(f"[{epoch:3d}] loss {loss_sum/total:.4f} train_acc {correct/total:.4f} "
               f"val_acc {val_acc:.4f} ({time.time()-te:.0f}s){flag}", flush=True)
         if args.patience and wait >= args.patience:
-            print(f"early stopping ที่ epoch {epoch}", flush=True)
+            print(f"early stopping at epoch {epoch}", flush=True)
             break
 
     model.load_state_dict(torch.load(os.path.join(out_dir, "best_val.pt"), map_location=device))
@@ -929,9 +929,9 @@ def main():
         json.dump({"summary": summary, "history": history}, f, ensure_ascii=False, indent=1)
     np.save(os.path.join(out_dir, "test_preds.npy"), np.array([gts, preds]))
 
-    print("\n=== ผลลัพธ์ (โมเดลที่ val ดีที่สุด) ===", flush=True)
+    print("\n=== Results (model with the best validation accuracy) ===", flush=True)
     print(f"{args.model} | params {n_params:,} | best epoch {best_epoch} | val {best_val:.4f} | "
-          f"TEST ACC {test_acc:.4f} | macro-F1 {f1:.4f} | {summary['minutes']:.1f} นาที", flush=True)
+          f"TEST ACC {test_acc:.4f} | macro-F1 {f1:.4f} | {summary['minutes']:.1f} min", flush=True)
 
 
 if __name__ == "__main__":

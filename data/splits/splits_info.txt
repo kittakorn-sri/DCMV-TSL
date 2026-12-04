@@ -1,11 +1,11 @@
-รวม 4148 คลิป, 29 signer
-signer_f0  train  2876 (184 คลาส) | val  429 signer 13,14,18,27,28 | test   843 (184 คลาส) signer 02,07,17,20,24,26
-signer_f1  train  2833 (184 คลาส) | val  481 signer 08,20,24 | test   834 (184 คลาส) signer 01,03,09,25,28,29
-signer_f2  train  2887 (184 คลาส) | val  418 signer 11,19,26,29 | test   843 (184 คลาส) signer 04,08,10,12,14,22
-signer_f3  train  2765 (184 คลาส) | val  573 signer 02,08,19,22,27 | test   810 (184 คลาส) signer 05,11,13,16,21
-signer_f4  train  2888 (184 คลาส) | val  442 signer 13,16,28,29 | test   818 (184 คลาส) signer 06,15,18,19,23,27
-region_f0  train  3494 (184 คลาส) | val  483 signer 07,21,23,27 | test   171 (171 คลาส) signer 10
-region_f1  train  3214 (184 คลาส) | val  523 signer 03,11,16 | test   411 (145 คลาส) signer 19,20,21,22
-region_f2  train  2389 (184 คลาส) | val  505 signer 11,12,17 | test  1254 (184 คลาส) signer 03,04,05,23,24,25,26,27,28,29
-region_f3  train  2986 (184 คลาส) | val  539 signer 05,09,10 | test   623 (184 คลาส) signer 11,12,13,14
-region_f4  train  1962 (184 คลาส) | val  497 signer 10,19,25 | test  1689 (184 คลาส) signer 01,02,06,07,08,09,15,16,17,18
+total 4148 clips, 29 signer
+signer_f0  train  2876 (184 classes) | val  429 signer 13,14,18,27,28 | test   843 (184 classes) signer 02,07,17,20,24,26
+signer_f1  train  2833 (184 classes) | val  481 signer 08,20,24 | test   834 (184 classes) signer 01,03,09,25,28,29
+signer_f2  train  2887 (184 classes) | val  418 signer 11,19,26,29 | test   843 (184 classes) signer 04,08,10,12,14,22
+signer_f3  train  2765 (184 classes) | val  573 signer 02,08,19,22,27 | test   810 (184 classes) signer 05,11,13,16,21
+signer_f4  train  2888 (184 classes) | val  442 signer 13,16,28,29 | test   818 (184 classes) signer 06,15,18,19,23,27
+region_f0  train  3494 (184 classes) | val  483 signer 07,21,23,27 | test   171 (171 classes) signer 10
+region_f1  train  3214 (184 classes) | val  523 signer 03,11,16 | test   411 (145 classes) signer 19,20,21,22
+region_f2  train  2389 (184 classes) | val  505 signer 11,12,17 | test  1254 (184 classes) signer 03,04,05,23,24,25,26,27,28,29
+region_f3  train  2986 (184 classes) | val  539 signer 05,09,10 | test   623 (184 classes) signer 11,12,13,14
+region_f4  train  1962 (184 classes) | val  497 signer 10,19,25 | test  1689 (184 classes) signer 01,02,06,07,08,09,15,16,17,18

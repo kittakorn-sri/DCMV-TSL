@@ -1,19 +1,19 @@
 """
 patch_spoter.py
-แก้โค้ด SPOTER ต้นฉบับ (เขียนไว้สำหรับ PyTorch 1.8 / 64-100 คลาส) ให้รันได้กับ
-PyTorch รุ่นใหม่และ TSL-ONE-S 184 คลาส  รันครั้งเดียวในโฟลเดอร์ spoter/
+Patches the original SPOTER code (written for PyTorch 1.8 and 64-100 classes) so that it runs with
+recent PyTorch and the 184 classes of TSL-ONE-S. Run once inside the spoter/ folder.
 
     cd spoter && python ../patch_spoter.py
 
-จุดที่แก้:
- 1) spoter/spoter_model.py : decoder layer รับ argument ใหม่ของ PyTorch 2.x (tgt_is_causal ฯลฯ)
- 2) spoter/utils.py        : ตารางสถิติรายคลาสกำหนดไว้แค่ 101 คลาส -> 184 คลาสจะ KeyError
- 3) train.py               : torch.load ของ PyTorch >= 2.6 ต้องใส่ weights_only=False
+Changes:
+ 1) spoter/spoter_model.py : the decoder layer accepts the new PyTorch 2.x arguments (tgt_is_causal, ...)
+ 2) spoter/utils.py        : the per-class statistics table has only 101 entries -> KeyError with 184 classes
+ 3) train.py               : torch.load in PyTorch >= 2.6 needs weights_only=False
 """
 import pathlib
 
 PATCHES = [
-    # PyTorch 2.x อ่าน layers[0].self_attn.batch_first -> ใส่ตัวแทนเล็ก ๆ ไว้ (ไม่มีพารามิเตอร์ จำนวนพารามิเตอร์เท่าเดิม)
+    # PyTorch 2.x reads layers[0].self_attn.batch_first -> add a small placeholder (no parameters, same parameter count)
     ("spoter/spoter_model.py",
      "        del self.self_attn\n",
      "        del self.self_attn\n        self.self_attn = __import__('types').SimpleNamespace(batch_first=False)\n"),
@@ -26,11 +26,11 @@ PATCHES = [
     ("train.py",
      '+ checkpoint_id + "_" + str(i) + ".pth")',
      '+ checkpoint_id + "_" + str(i) + ".pth", weights_only=False)'),
-    # บั๊กต้นฉบับ: checkpoint_index เพิ่มตั้งแต่ epoch 0 ทำให้ไม่ได้ทดสอบ checkpoint กลุ่มสุดท้าย
+    # original bug: checkpoint_index is incremented from epoch 0, so the last checkpoint group is never tested
     ("train.py",
      "        for i in range(checkpoint_index):\n",
      "        for i in range(checkpoint_index + 1):\n"),
-    # ข้าม checkpoint ที่ไม่ได้ถูกบันทึก (เช่นช่วง 10 epoch ที่ accuracy ไม่ขึ้นเลย) แทนที่จะ error
+    # skip checkpoints that were not saved (e.g. 10 epochs without improvement) instead of raising an error
     ("train.py",
      '                # tested_model = VisionTransformer(dim=2, mlp_dim=108, num_classes=100, depth=12, heads=8)\n',
      '                if not os.path.exists("out-checkpoints/" + args.experiment_name + "/checkpoint_" + checkpoint_id + "_" + str(i) + ".pth"):\n'
@@ -41,9 +41,9 @@ for path, old, new in PATCHES:
     f = pathlib.Path(path)
     s = f.read_text(encoding="utf-8")
     if new in s:
-        print(f"[ข้าม] {path} แก้ไปแล้ว")
+        print(f"[skip] {path} already patched")
     elif old in s:
         f.write_text(s.replace(old, new), encoding="utf-8")
-        print(f"[แก้แล้ว] {path}")
+        print(f"[patched] {path}")
     else:
-        print(f"[ไม่พบ] {path} - โค้ดอาจเปลี่ยนไป ตรวจสอบเอง")
+        print(f"[not found] {path} - the code may have changed, check manually")

@@ -1,17 +1,17 @@
 """
-eval_speed.py — ทดสอบความทนต่อความเร็วในการทำท่า (ไม่ต้องเทรนใหม่ ใช้โมเดลที่บันทึกไว้)
+eval_speed.py - robustness to signing speed (no retraining; uses the saved models)
 
     cd ~/work/TSL-ONE
-    python run_splits.py --stage speed ...                  # ก่อน: เทรนโมเดลเพิ่ม (พิกัดดิบ+augment, การเคลื่อนไหวล้วน)
-    nohup python eval_speed.py > speed.log 2>&1 &          # 6 วิธี x signer 5-fold (วิธีที่ยังไม่มีโมเดลจะข้าม)
-    python eval_speed.py --summary                          # ตารางสรุปจาก results_speed.csv
+    python run_splits.py --stage speed ...                  # first: train the extra models (raw + speed augmentation, motion clock)
+    nohup python eval_speed.py > speed.log 2>&1 &          # all methods x signer 5-fold (methods without models are skipped)
+    python eval_speed.py --summary                          # summary table from results_speed.csv
 
-ทำกับชุดทดสอบเท่านั้น แล้ววัดความแม่นยำใหม่ทุกเงื่อนไข
-  แบบ A (uniform) : ความเร็วทั้งคลิป s = 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2  (คลิปยาว L/s เฟรม)
-  แบบ B (rhythm)  : เปลี่ยนจังหวะภายในคลิป ความยาวรวมเท่าเดิม ระดับ r = 1.25, 1.5, 2
-                    fastslow = ครึ่งแรกเร็ว r เท่า ครึ่งหลังช้า r เท่า | slowfast = กลับกัน
-                    random   = ความเร็วเปลี่ยนแบบสุ่มนุ่มนวลในช่วง [1/r, r] (สุ่มคงที่ต่อคลิป)
-ผลบันทึกที่ results_speed.csv (รันซ้ำได้ งานที่มีผลแล้วจะข้าม)
+Only the test set is perturbed; accuracy is measured again under every condition.
+  Test A (uniform) : whole-clip speed s = 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2  (clip length L/s frames)
+  Test B (rhythm)  : rhythm changes inside the clip, total length unchanged, level r = 1.25, 1.5, 2
+                    fastslow = first half r times faster, second half r times slower | slowfast = the reverse
+                    random   = smooth random speed in [1/r, r] (fixed random seed per clip)
+Results are written to results_speed.csv (re-runnable; finished jobs are skipped).
 """
 import argparse
 import csv
@@ -27,11 +27,11 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 SPOTER = os.path.join(ROOT, "spoter")
 
 DEFAULT_CONFIGS = [
-    ("time", "tsl_gcn_transformer_mv12t_disp_pos_nhwgat", "เวกเตอร์ K12 ตามเวลา (ของเรา)"),
-    ("mix", "tsl_gcn_transformer_mv12ma0.5_disp_pos_nhwgat", "เวกเตอร์ K12 นาฬิกาผสม"),
-    ("motion", "tsl_gcn_transformer_mv12m_disp_pos_nhwgat", "เวกเตอร์ K12 การเคลื่อนไหวล้วน"),
-    ("raw", "tsl_gcn_transformer_nhwgat", "GCN–Transformer พิกัดดิบ"),
-    ("raw_sa", "tsl_gcn_transformer_nhwgat_sa1.5", "พิกัดดิบ + augment ความเร็ว"),
+    ("time", "tsl_gcn_transformer_mv12t_disp_pos_nhwgat", "K12 vectors, time clock"),
+    ("mix", "tsl_gcn_transformer_mv12ma0.5_disp_pos_nhwgat", "K12 vectors, mixed clock"),
+    ("motion", "tsl_gcn_transformer_mv12m_disp_pos_nhwgat", "K12 vectors, motion clock"),
+    ("raw", "tsl_gcn_transformer_nhwgat", "GCN-Transformer, raw keypoints"),
+    ("raw_sa", "tsl_gcn_transformer_nhwgat_sa1.5", "raw keypoints + speed augmentation"),
     ("spoter", "tsl_spoter", "SPOTER"),
 ]
 UNIFORM = [0.5, 0.67, 0.8, 1.0, 1.25, 1.5, 2.0]
@@ -76,7 +76,7 @@ def run(args):
                 exp = f"{cfg}_s{args.seed}_{proto}_f{fold}"
                 d = os.path.join("out-checkpoints", exp)
                 if not os.path.exists(os.path.join(d, "best_val.pt")):
-                    print(f"ข้าม {exp}: ยังไม่มีโมเดล", flush=True)
+                    print(f"skip {exp}: model not found", flush=True)
                     continue
                 conds = [c for c in conditions() if (exp, c[0], c[1]) not in done]
                 if not conds:
@@ -106,13 +106,13 @@ def run(args):
                         acc, preds, _ = tm.evaluate(model, loader, device, prep)
                     w.writerow([short, exp, proto, fold, warp, level, f"{acc:.6f}", len(preds)])
                     fout.flush()
-                print(f"[{time.strftime('%H:%M:%S')}] {exp}: {len(conds)} เงื่อนไข ({time.time() - t0:.0f}s)", flush=True)
+                print(f"[{time.strftime('%H:%M:%S')}] {exp}: {len(conds)} conditions ({time.time() - t0:.0f}s)", flush=True)
     fout.close()
 
 
 def summary():
     if not os.path.exists(OUT):
-        print("ยังไม่มี results_speed.csv")
+        print("results_speed.csv not found")
         return
     rows = list(csv.DictReader(open(OUT, encoding="utf-8")))
     label = {c[0]: c[2] for c in DEFAULT_CONFIGS}
@@ -123,22 +123,22 @@ def summary():
             if r["protocol"] == proto:
                 R.setdefault((r["config"], r["warp"], r["level"]), {})[int(r["fold"])] = float(r["acc"]) * 100
         cfgs = [c for c in order if any(k[0] == c for k in R)]
-        print(f"\n=== ความทนต่อความเร็ว | {proto} (ค่าเฉลี่ยข้าม fold, %) ===")
-        print("ชื่อย่อ: " + " | ".join(f"{c} = {label[c]}" for c in cfgs))
-        groups = [("A: ยืดทั้งคลิป (ความเร็ว s เท่า)", "uniform", [f"{s}" for s in UNIFORM])] + \
-                 [(f"B: {p} (ระดับ r)", p, ["1.25", "1.5", "2.0"]) for p in ("fastslow", "slowfast", "random")]
+        print(f"\n=== Robustness to signing speed | {proto} (mean over folds, %) ===")
+        print("Short names: " + " | ".join(f"{c} = {label[c]}" for c in cfgs))
+        groups = [("A: uniform tempo (speed s)", "uniform", [f"{s}" for s in UNIFORM])] + \
+                 [(f"B: {p} (level r)", p, ["1.25", "1.5", "2.0"]) for p in ("fastslow", "slowfast", "random")]
         for title, warp, levels in groups:
             print(f"\n{title}")
-            print(f"{'ระดับ':>8} " + " ".join(f"{c:>9}" for c in cfgs))
+            print(f"{'level':>8} " + " ".join(f"{c:>9}" for c in cfgs))
             for lv in levels:
                 cells = []
                 for c in cfgs:
                     v = R.get((c, warp, lv))
                     cells.append(f"{st.mean(v.values()):9.2f}" if v else f"{'-':>9}")
                 print(f"{lv:>8} " + " ".join(cells))
-        # ผลที่ลดลงจากเดิม (1x) เฉลี่ยทุกเงื่อนไขของแต่ละแบบ
-        print("\nความแม่นยำที่ลดลงจากคลิปเดิม (จุด, เฉลี่ยทุกระดับ; ยิ่งน้อยยิ่งทน)")
-        print(f"{'แบบ':>10} " + " ".join(f"{c:>9}" for c in cfgs))
+        # drop from the original clips (1x), averaged over all levels of each test
+        print("\nAccuracy drop from the original clips (points, mean over levels; smaller = more robust)")
+        print(f"{'test':>10} " + " ".join(f"{c:>9}" for c in cfgs))
         for warp in ("uniform", "fastslow", "slowfast", "random"):
             cells = []
             for c in cfgs:
@@ -151,7 +151,7 @@ def summary():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--summary", action="store_true")
-    ap.add_argument("--configs", default=None, help="เช่น time,raw (ค่าเริ่มต้น: ทุกวิธีใน DEFAULT_CONFIGS)")
+    ap.add_argument("--configs", default=None, help="e.g. time,raw (default: all methods in DEFAULT_CONFIGS)")
     ap.add_argument("--protocols", default="signer")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--workers", type=int, default=4)

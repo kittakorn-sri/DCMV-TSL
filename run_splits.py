@@ -1,26 +1,26 @@
 """
-run_splits.py — ทดสอบแบบแยก signer (signer 5-fold) และแยกภูมิภาค (leave-one-region-out)
+run_splits.py - signer-independent (signer 5-fold) and leave-one-region-out experiments
 
     cd ~/work/TSL-ONE
-    python make_splits.py                                   # ครั้งแรกครั้งเดียว
-    python run_splits.py --dry_run                          # ดูรายการงาน
+    python make_splits.py                                   # once (or build_splits_from_ids.py)
+    python run_splits.py --dry_run                          # list the jobs
     nohup python run_splits.py --parallel 4 > splits.log 2>&1 &
     disown -a
-    python run_splits.py --summary                          # สรุปผล + paired t-test ข้าม fold (เมื่อไรก็ได้)
+    python run_splits.py --summary                          # summary + paired t-tests across folds (any time)
 
-ขั้นการทดลองอื่น (--stage):
-    nohup python run_splits.py --stage norm --parallel 4 > splits_norm.log 2>&1 &   # เลือกการ normalize
-    python run_splits.py --stage norm --summary            # ดู VAL เพื่อเลือก แล้วค่อยดู TEST
-    nohup python run_splits.py --stage k --parallel 4 > splits_k.log 2>&1 &           # เลือกจำนวนช่วง K
-    nohup python run_splits.py --stage feat --parallel 4 > splits_feat.log 2>&1 &     # feature ต่อช่วง
-    nohup python run_splits.py --stage model --parallel 4 > splits_model.log 2>&1 &   # โมเดลที่รับเวกเตอร์
-    nohup bash run_classic_splits.sh > splits_classic.log 2>&1 &                      # โมเดลบน CPU (ดูผล: --stage classic)
-    nohup python run_splits.py --stage seeds --parallel 4 > splits_seeds.log 2>&1 &   # คู่ควบคุม ensemble
-    nohup python run_splits.py --stage speed --parallel 4 > splits_speed.log 2>&1 &   # โมเดลเพิ่มสำหรับ eval_speed.py
+Other experiment stages (--stage):
+    nohup python run_splits.py --stage norm --parallel 4 > splits_norm.log 2>&1 &   # choose the normalization
+    python run_splits.py --stage norm --summary            # choose on VAL, then look at TEST
+    nohup python run_splits.py --stage k --parallel 4 > splits_k.log 2>&1 &           # number of segments K
+    nohup python run_splits.py --stage feat --parallel 4 > splits_feat.log 2>&1 &     # per-segment features
+    nohup python run_splits.py --stage model --parallel 4 > splits_model.log 2>&1 &   # backbones for the vectors
+    (stage classic: classical classifiers on CPU; their scripts are not part of this repository)
+    nohup python run_splits.py --stage seeds --parallel 4 > splits_seeds.log 2>&1 &   # ensemble control (raw x3)
+    nohup python run_splits.py --stage speed --parallel 4 > splits_speed.log 2>&1 &   # extra models for eval_speed.py
 
-ทุก fold ใช้ split ชุดเดียวกันทุกวิธี จึงจับคู่เทียบกันได้ (paired ข้าม fold)
-งานที่มีผลแล้วถูกข้ามเอง ถ้าคิวหยุดกลางคัน สั่งคำสั่งเดิมอีกครั้งก็รันต่อได้
-log ของแต่ละงานอยู่ใน logs/split_<ชื่องาน>.log
+Every fold uses the same split for every method, so results can be paired across folds.
+Jobs with existing results are skipped; if the queue stops, run the same command again to continue.
+Each job's log is logs/split_<job name>.log
 """
 import argparse
 import glob
@@ -40,65 +40,65 @@ PROTOCOLS = {"signer": [0, 1, 2, 3, 4], "region": [0, 1, 2, 3, 4]}
 G = dict(MODEL="gcn_transformer")
 T12 = dict(G, MOTION_K=12, SEGMENT="time")
 _T = "tsl_gcn_transformer_mv12t_disp_pos"
-# แต่ละขั้น: (ชื่อย่อ, ตัวแปรสำหรับ run_models.sh, ชื่อ config ที่ได้ ไม่รวม _s<seed>, คำอธิบาย)
+# each stage: (short name, variables for run_models.sh, resulting config name without _s<seed>, description)
 STAGES = {
-    # ขั้นหลัก: วิธีของเรา vs คู่เทียบ (signer + region)
+    # main stage: our method vs references (signer + region)
     "main": [
         ("mix", dict(G, MOTION_K=12, CLOCK_MIX=0.5, NORM="hwgat"), "tsl_gcn_transformer_mv12ma0.5_disp_pos_nhwgat",
-         "เวกเตอร์ K12 นาฬิกาผสม"),
-        ("raw", dict(G, NORM="hwgat"), "tsl_gcn_transformer_nhwgat", "ข้อมูลดิบ"),
-        ("time", dict(T12, NORM="hwgat"), _T + "_nhwgat", "เวกเตอร์ K12 ตามเวลา"),
+         "K12 vectors, mixed clock"),
+        ("raw", dict(G, NORM="hwgat"), "tsl_gcn_transformer_nhwgat", "raw keypoints"),
+        ("time", dict(T12, NORM="hwgat"), _T + "_nhwgat", "K12 vectors, time clock"),
         ("spoter", dict(MODEL="spoter"), "tsl_spoter", "SPOTER"),
     ],
-    # ขั้นที่ 1: เลือกการ normalize ของวิธีของเรา (K12 ตามเวลา, signer 5-fold, เลือกจาก val)
+    # stage 1: normalization of our method (K12 time clock, signer 5-fold, chosen on val)
     "norm": [
-        ("hwgat", dict(T12, NORM="hwgat"), _T + "_nhwgat", "HWGAT (เดิม)"),
-        ("bh", dict(T12, NORM="bh"), _T + "_nbh", "ลำตัว–มือ"),
-        ("bh_norot", dict(T12, NORM="bh_norot"), _T + "_nbh_norot", "ลำตัว–มือ ไม่หมุน"),
-        ("bh_global", dict(T12, NORM="bh_global"), _T + "_nbh_global", "ลำตัว–มือ ไม่แยกรูปมือ"),
-        ("bh_sm3", dict(T12, NORM="bh", SMOOTH=3), _T + "_nbh_sm3", "ลำตัว–มือ + smooth 3"),
+        ("hwgat", dict(T12, NORM="hwgat"), _T + "_nhwgat", "HWGAT (original)"),
+        ("bh", dict(T12, NORM="bh"), _T + "_nbh", "body-hand"),
+        ("bh_norot", dict(T12, NORM="bh_norot"), _T + "_nbh_norot", "body-hand, no rotation"),
+        ("bh_global", dict(T12, NORM="bh_global"), _T + "_nbh_global", "body-hand, no separate hand shape"),
+        ("bh_sm3", dict(T12, NORM="bh", SMOOTH=3), _T + "_nbh_sm3", "body-hand + smoothing 3"),
     ],
-    # ขั้นที่ 2: จำนวนช่วง K (ตามเวลา, norm แบบ HWGAT, signer 5-fold, เลือกจาก val)
+    # stage 2: number of segments K (time clock, HWGAT normalization, signer 5-fold, chosen on val)
     "k": [(f"K{k}", dict(G, MOTION_K=k, SEGMENT="time", NORM="hwgat"),
-           f"tsl_gcn_transformer_mv{k}t_disp_pos_nhwgat", f"K = {k} ({k * 54 * 4:,} ค่า)") for k in (6, 8, 12, 16, 24)],
-    # ขั้นที่ 3: feature ต่อช่วง (K12 ตามเวลา, norm แบบ HWGAT)
+           f"tsl_gcn_transformer_mv{k}t_disp_pos_nhwgat", f"K = {k} ({k * 54 * 4:,} values)") for k in (6, 8, 12, 16, 24)],
+    # stage 3: per-segment features (K12 time clock, HWGAT normalization)
     "feat": [(f, dict(T12, NORM="hwgat", MOTION_FEAT=f), f"tsl_gcn_transformer_mv12t_{f}_nhwgat", d)
-             for f, d in (("disp_pos", "(dx,dy)+ตำแหน่ง [ปัจจุบัน]"), ("disp", "(dx,dy) อย่างเดียว"),
-                          ("disp_bone", "(dx,dy)+กระดูก"), ("disp_pos_bone", "(dx,dy)+ตำแหน่ง+กระดูก"))],
-    # ขั้นที่ 4a: โมเดล deep learning ที่รับเวกเตอร์ (K12 ตามเวลา, disp_pos, norm แบบ HWGAT)
+             for f, d in (("disp_pos", "(dx,dy)+position"), ("disp", "(dx,dy) only"),
+                          ("disp_bone", "(dx,dy)+bone"), ("disp_pos_bone", "(dx,dy)+position+bone"))],
+    # stage 4a: deep backbones for the vectors (K12 time clock, disp_pos, HWGAT normalization)
     "model": [(m, dict(MODEL=m, MOTION_K=12, SEGMENT="time", NORM="hwgat"), f"tsl_{m}_mv12t_disp_pos_nhwgat", d)
-              for m, d in (("gcn_transformer", "GCN–Transformer [ปัจจุบัน]"), ("gcn_transformer_s", "GCN–Transformer เล็ก"),
+              for m, d in (("gcn_transformer", "GCN-Transformer"), ("gcn_transformer_s", "GCN-Transformer small"),
                            ("stgcn", "ST-GCN"), ("transformer", "Transformer encoder"), ("mlp", "MLP"))],
-    # ขั้นที่ 4b: โมเดลบน CPU (รันด้วย run_classic_splits.sh; ขั้นนี้ใช้ดูผลเท่านั้น)
-    "classic": [(f"{m}_{fs}", None, f"tsl_classic_{m}_{ft}_nhwgat", f"{d} บน{fd}")
-                for fs, ft, fd in (("vec", "mv12t_disp_pos", "เวกเตอร์"), ("frm", "frames12", "พิกัด 12 เฟรม"))
+    # stage 4b: classical classifiers on CPU (separate scripts, not included; this stage only reads results)
+    "classic": [(f"{m}_{fs}", None, f"tsl_classic_{m}_{ft}_nhwgat", f"{d} on {fd}")
+                for fs, ft, fd in (("vec", "mv12t_disp_pos", "vectors"), ("frm", "frames12", "12-frame coordinates"))
                 for m, d in (("rf", "Random Forest"), ("et", "Extra Trees"), ("lgbm", "LightGBM"), ("svm", "SVM"),
                              ("knn", "kNN"))],
-    # ขั้นสุดท้าย: เวกเตอร์ (dx,dy)+กระดูก กับ GCN–Transformer เต็ม/เล็ก ทั้งสองนาฬิกา (ใช้ใน eval_ensemble.py)
+    # final stage: (dx,dy)+bone vectors with full/small GCN-Transformer, both clocks (used in eval_ensemble.py)
     "final": [
         ("timeB", dict(T12, NORM="hwgat", MOTION_FEAT="disp_bone"), "tsl_gcn_transformer_mv12t_disp_bone_nhwgat",
-         "ตามเวลา กระดูก (เต็ม)"),
+         "time clock, bone (full)"),
         ("timeBs", dict(T12, MODEL="gcn_transformer_s", NORM="hwgat", MOTION_FEAT="disp_bone"),
-         "tsl_gcn_transformer_s_mv12t_disp_bone_nhwgat", "ตามเวลา กระดูก (เล็ก)"),
+         "tsl_gcn_transformer_s_mv12t_disp_bone_nhwgat", "time clock, bone (small)"),
         ("motionB", dict(G, MOTION_K=12, NORM="hwgat", MOTION_FEAT="disp_bone"),
-         "tsl_gcn_transformer_mv12m_disp_bone_nhwgat", "การเคลื่อนไหว กระดูก (เต็ม)"),
+         "tsl_gcn_transformer_mv12m_disp_bone_nhwgat", "motion clock, bone (full)"),
         ("motionBs", dict(MODEL="gcn_transformer_s", MOTION_K=12, NORM="hwgat", MOTION_FEAT="disp_bone"),
-         "tsl_gcn_transformer_s_mv12m_disp_bone_nhwgat", "การเคลื่อนไหว กระดูก (เล็ก)"),
+         "tsl_gcn_transformer_s_mv12m_disp_bone_nhwgat", "motion clock, bone (small)"),
     ],
-    # baseline บน split แยกผู้แสดง/ภูมิภาค (พิกัดดิบ, norm แบบ SPOTER เหมือนตาราง split ทางการ)
+    # baselines on the signer/region splits (raw keypoints, SPOTER normalization as on the official split)
     "baselines": [(m, dict(MODEL=m), f"tsl_{m}", d) for m, d in
                   (("lstm", "LSTM"), ("gru", "GRU"), ("pose_tgcn", "Pose-TGCN"), ("transformer", "Transformer"),
                    ("stgcn", "ST-GCN"), ("gcn_transformer", "GCN–Transformer (norm SPOTER)"))]
                  + [("spoter", dict(MODEL="spoter"), "tsl_spoter", "SPOTER")],
-    # คู่ควบคุมของ ensemble: พิกัดดิบ seed 2, 3 (ใช้คู่กับ seed 1 ใน eval_ensemble.py) -- ค่าเริ่มต้น --seeds 2,3
-    "seeds": [("raw", dict(G, NORM="hwgat"), "tsl_gcn_transformer_nhwgat", "พิกัดดิบ")],
-    # โมเดลเพิ่มสำหรับทดสอบความทนต่อความเร็ว (eval_speed.py): พิกัดดิบ + augment ความเร็ว, นาฬิกาการเคลื่อนไหวล้วน
+    # ensemble control: raw keypoints, seeds 2 and 3 (paired with seed 1 in eval_ensemble.py) -- default --seeds 2,3
+    "seeds": [("raw", dict(G, NORM="hwgat"), "tsl_gcn_transformer_nhwgat", "raw keypoints")],
+    # extra models for the speed tests (eval_speed.py): raw keypoints + speed augmentation, pure motion clock
     "speed": [
-        ("raw_sa", dict(G, NORM="hwgat", SPEED_AUG=1.5), "tsl_gcn_transformer_nhwgat_sa1.5", "พิกัดดิบ + augment ความเร็ว"),
+        ("raw_sa", dict(G, NORM="hwgat", SPEED_AUG=1.5), "tsl_gcn_transformer_nhwgat_sa1.5", "raw keypoints + speed augmentation"),
         ("motion", dict(G, MOTION_K=12, NORM="hwgat"), "tsl_gcn_transformer_mv12m_disp_pos_nhwgat",
-         "เวกเตอร์ K12 การเคลื่อนไหวล้วน"),
-        ("raw", dict(G, NORM="hwgat"), "tsl_gcn_transformer_nhwgat", "พิกัดดิบ"),
-        ("time", dict(T12, NORM="hwgat"), _T + "_nhwgat", "เวกเตอร์ K12 ตามเวลา"),
+         "K12 vectors, motion clock"),
+        ("raw", dict(G, NORM="hwgat"), "tsl_gcn_transformer_nhwgat", "raw keypoints"),
+        ("time", dict(T12, NORM="hwgat"), _T + "_nhwgat", "K12 vectors, time clock"),
     ],
 }
 STAGE_PAIRS = {
@@ -124,10 +124,10 @@ STAGE_SEEDS = {"seeds": "2,3"}
 def build_jobs(stage, protocols, seeds):
     jobs = []
     for proto in protocols:
-        for f in PROTOCOLS[proto]:                 # เรียงตาม fold -> ได้ผลครบเป็นคู่เร็ว
+        for f in PROTOCOLS[proto]:                 # ordered by fold -> complete pairs appear early
             for s in seeds:
                 for short, env, _, _ in STAGES[stage]:
-                    if env is None:                    # เช่น classic: รันด้วยสคริปต์อื่น
+                    if env is None:                    # e.g. classic: run by another script
                         continue
                     jobs.append(dict(env, SEED=s, DATA=f"data/splits/{proto}_f{f}", TAG=f"_{proto}_f{f}"))
     return jobs
@@ -143,24 +143,24 @@ def run_job(env, idx, total):
     os.makedirs(os.path.join(ROOT, "logs"), exist_ok=True)
     log = os.path.join(ROOT, "logs", name + ".log")
     if not os.path.exists(os.path.join(ROOT, env["DATA"], "tsl_train.csv")):
-        print(f"ไม่พบ {env['DATA']} — รัน python make_splits.py ก่อน", flush=True)
+        print(f"{env['DATA']} not found - run python make_splits.py first", flush=True)
         return 1
     full_env = dict(os.environ, **{k: str(v) for k, v in env.items()})
     t0 = time.time()
-    print(f"[{time.strftime('%H:%M:%S')}] เริ่ม ({idx}/{total}) {name}", flush=True)
+    print(f"[{time.strftime('%H:%M:%S')}] start ({idx}/{total}) {name}", flush=True)
     with open(log, "w", encoding="utf-8") as f:
         rc = subprocess.call(["bash", os.path.join(ROOT, "run_models.sh")], cwd=ROOT, env=full_env,
                              stdout=f, stderr=subprocess.STDOUT)
     txt = open(log, encoding="utf-8", errors="ignore").read()
     m = re.search(r"TEST ACC ([0-9.]+) \| macro-F1 ([0-9.]+)", txt)
-    status = "ข้าม (มีผลแล้ว)" if "=== ข้าม" in txt else (
-        f"test {float(m.group(1)) * 100:.2f}% F1 {float(m.group(2)):.4f}" if m else f"ผิดพลาด (rc={rc}) ดู {log}")
-    print(f"[{time.strftime('%H:%M:%S')}] จบ  ({idx}/{total}) {name} -> {status} [{(time.time() - t0) / 60:.1f} นาที]",
+    status = "skipped (results exist)" if "=== skip" in txt else (
+        f"test {float(m.group(1)) * 100:.2f}% F1 {float(m.group(2)):.4f}" if m else f"error (rc={rc}) see {log}")
+    print(f"[{time.strftime('%H:%M:%S')}] done  ({idx}/{total}) {name} -> {status} [{(time.time() - t0) / 60:.1f} min]",
           flush=True)
-    return 0 if (m or "=== ข้าม" in txt) else (rc or 1)   # นับว่าผิดพลาดเฉพาะงานที่ไม่ได้ผล TEST ACC
+    return 0 if (m or "=== skip" in txt) else (rc or 1)   # an error only if the job produced no TEST ACC
 
 
-# ------------------------------ สรุปผล ------------------------------
+# ------------------------------ summary ------------------------------
 def t_pvalue(t, df):
     try:
         from scipy import stats
@@ -175,7 +175,7 @@ def t_pvalue(t, df):
 
 
 def load(stage, metric):
-    """res[proto][short][fold] = ค่าเฉลี่ยข้าม seed (%)"""
+    """res[proto][short][fold] = mean over seeds (%)"""
     cfg2short = {c: s for s, _, c, _ in STAGES[stage]}
     raw = {}
     for f in glob.glob(os.path.join(ROOT, "spoter", "out-checkpoints", "*", "summary.json")):
@@ -194,18 +194,18 @@ def load(stage, metric):
 def summary(stage, metrics, protos=None):
     shorts = [x[0] for x in STAGES[stage]]
     label = {x[0]: x[3] for x in STAGES[stage]}
-    print("ชื่อย่อ: " + " | ".join(f"{k} = {v}" for k, v in label.items()))
+    print("Short names: " + " | ".join(f"{k} = {v}" for k, v in label.items()))
     for metric in metrics:
         res = load(stage, metric)
         if not res:
-            print(f"ยังไม่มีผลของขั้น {stage}")
+            print(f"no results yet for stage {stage}")
             return
-        mname = {"best_val_acc": "VAL (ใช้เลือกการตั้งค่า)", "test_acc": "TEST", "test_macro_f1": "TEST macro-F1"}[metric]
+        mname = {"best_val_acc": "VAL (used for selection)", "test_acc": "TEST", "test_macro_f1": "TEST macro-F1"}[metric]
         for proto in PROTOCOLS:
             if proto not in res or proto not in (protos or STAGE_PROTOCOLS[stage]):
                 continue
             r = res[proto]
-            title = "signer 5-fold" if proto == "signer" else "leave-one-region-out (fold = ภูมิภาคที่ใช้ทดสอบ)"
+            title = "signer 5-fold" if proto == "signer" else "leave-one-region-out (fold = test region)"
             print(f"\n=== [{stage}] {title} | {mname} ===")
             w = max(9, max(len(x) for x in shorts) + 1)
             print(f"{'fold':>6} " + " ".join(f"{x:>{w}}" for x in shorts))
@@ -215,30 +215,30 @@ def summary(stage, metrics, protos=None):
                                               for x in shorts))
             print(f"{'SD':>6} " + " ".join(f"{st.stdev(r[x].values()):{w}.2f}" if len(r.get(x, {})) > 1
                                             else f"{'-':>{w}}" for x in shorts))
-            print("paired t-test ข้าม fold | * p<0.05, ** p<0.01")
+            print("paired t-test across folds | * p<0.05, ** p<0.01")
             for a_, b_ in STAGE_PAIRS[stage]:
                 folds = sorted(set(r.get(a_, {})) & set(r.get(b_, {})))
                 if len(folds) < 2:
-                    print(f"  {label[a_]} vs {label[b_]}: fold ที่จับคู่ได้ยังไม่พอ ({folds})")
+                    print(f"  {label[a_]} vs {label[b_]}: not enough paired folds ({folds})")
                     continue
                 d = [r[a_][f] - r[b_][f] for f in folds]
                 n, md, sd = len(d), st.mean(d), st.stdev(d)
                 t = md / (sd / math.sqrt(n)) if sd > 0 else float("inf")
                 p = t_pvalue(t, n - 1) if sd > 0 else 0.0
                 sig = "**" if p < 0.01 else ("*" if p < 0.05 else "")
-                print(f"  {label[a_]} vs {label[b_]}: ผลต่าง {md:+.2f} (SD {sd:.2f}) | ชนะ {sum(x > 0 for x in d)}/{n} fold "
+                print(f"  {label[a_]} vs {label[b_]}: difference {md:+.2f} (SD {sd:.2f}) | wins {sum(x > 0 for x in d)}/{n} folds "
                       f"| t({n - 1}) = {t:.2f}, p = {p:.4f}{sig}")
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--parallel", type=int, default=4)
-    ap.add_argument("--stage", default="main", choices=list(STAGES), help="ชุดการทดลอง: main | norm | k | feat | model | classic | seeds | final | baselines | speed")
-    ap.add_argument("--protocols", default=None, help="signer,region (ค่าเริ่มต้นตามขั้น: main = ทั้งสอง, norm = signer)")
-    ap.add_argument("--seeds", default=None, help="เช่น 1 หรือ 1,2,3 (ค่าเริ่มต้น 1 seed ต่อ fold; ขั้น seeds = 2,3)")
+    ap.add_argument("--stage", default="main", choices=list(STAGES), help="experiment stage: main | norm | k | feat | model | classic | seeds | final | baselines | speed")
+    ap.add_argument("--protocols", default=None, help="signer,region (default per stage: main = both, norm = signer)")
+    ap.add_argument("--seeds", default=None, help="e.g. 1 or 1,2,3 (default: 1 seed per fold; stage seeds = 2,3)")
     ap.add_argument("--summary", action="store_true")
     ap.add_argument("--metric", default=None, choices=["test_acc", "test_macro_f1", "best_val_acc"],
-                    help="ค่าเริ่มต้น: แสดงทั้ง val และ test")
+                    help="default: show both val and test")
     ap.add_argument("--dry_run", action="store_true")
     args = ap.parse_args()
     metrics = [args.metric] if args.metric else ["best_val_acc", "test_acc"]
@@ -251,13 +251,13 @@ def main():
         for i, j in enumerate(jobs, 1):
             print(f"{i:3d}. {job_name(j)}")
         return
-    print(f"=== คิว split เริ่ม {time.strftime('%F %T')} | {len(jobs)} งาน | พร้อมกัน {args.parallel} งาน ===",
+    print(f"=== split queue started {time.strftime('%F %T')} | {len(jobs)} jobs | {args.parallel} in parallel ===",
           flush=True)
     t0 = time.time()
     with ThreadPoolExecutor(max_workers=args.parallel) as ex:
         futs = [ex.submit(run_job, j, i, len(jobs)) for i, j in enumerate(jobs, 1)]
         fails = sum(1 for f in as_completed(futs) if f.result() != 0)
-    print(f"\n=== คิวจบ {time.strftime('%F %T')} | {(time.time() - t0) / 3600:.1f} ชั่วโมง | ผิดพลาด {fails} งาน ===")
+    print(f"\n=== queue finished {time.strftime('%F %T')} | {(time.time() - t0) / 3600:.1f} h | {fails} errors ===")
     summary(args.stage, metrics)
 
 

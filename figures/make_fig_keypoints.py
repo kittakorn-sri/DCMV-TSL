@@ -1,9 +1,9 @@
 """
-make_fig_keypoints.py — รูปประกอบบทความ: เงาโครงร่างคน + จุดข้อต่อ 54 จุดที่ใช้ (ลำตัว 12 + มือ 2 x 21)
+make_fig_keypoints.py - paper figure: person silhouette + the 54 keypoints used (body 12 + hands 2 x 21)
     python make_fig_keypoints.py --npy data/TSL-ONE-Pose/01_01_0002.npy --frame 20 --out fig_keypoints
-    python make_fig_keypoints.py --random 10 --formats pdf                       # สุ่มจากไฟล์ .npy
-    python make_fig_keypoints.py --csv data/csv/tsl_train.csv --random 10 --formats pdf   # สุ่มจาก CSV ที่ใช้เทรน
-ได้ไฟล์ .png (300 dpi), .pdf และ .svg   ใช้พิกัดจริงจากชุดข้อมูล (ไม่มีภาพบุคคล)
+    python make_fig_keypoints.py --random 10 --formats pdf                       # random frames from the .npy files
+    python make_fig_keypoints.py --csv data/csv/tsl_train.csv --random 10 --formats pdf   # random clips from a training CSV
+Writes .png (300 dpi), .pdf and .svg files from real dataset coordinates (no images of people).
 """
 import argparse
 import numpy as np
@@ -27,7 +27,7 @@ C_SKIN, C_EDGE, C_HAIR, C_SHIRT, C_SLEEVE = "#efe9e4", "#b9b2ab", "#a39d97", "#d
 
 
 def _taper(p, q, w1, w2, n=14):
-    """รูปทรงแขน/นิ้วแบบเรียว: ปลาย p กว้าง w1 ปลาย q กว้าง w2 ปลายมน"""
+    """Tapered limb/finger shape: width w1 at p, width w2 at q, rounded ends"""
     d = q - p
     L = np.linalg.norm(d) + 1e-9
     u, nrm = d / L, np.array([-d[1], d[0]]) / L
@@ -53,21 +53,21 @@ def _bezier3(p0, p1, p2, p3, n=20):
 
 
 def _head_outline(c, hw, hh):
-    """โครงหน้ามุมตรง: กะโหลกกลมด้านบน โหนกแก้ม แล้วกรามเรียวลงสู่คาง (ไม่ใช่วงรี)"""
+    """Face outline: round skull on top, cheekbones, then a jaw tapering to the chin (not an ellipse)"""
     a, H = hw / 2, hh
     P = lambda x, y: np.array([x * a, y * H])  # noqa: E731
-    right = np.r_[_bezier3(P(0, -0.50), P(0.58, -0.50), P(1.00, -0.33), P(1.00, -0.06)),      # กะโหลก
-                  _bezier3(P(1.00, -0.06), P(1.00, 0.06), P(0.96, 0.16), P(0.90, 0.24))[1:],  # แก้ม
-                  _bezier3(P(0.90, 0.24), P(0.82, 0.36), P(0.62, 0.45), P(0.38, 0.48))[1:],   # กราม
-                  _bezier3(P(0.38, 0.48), P(0.24, 0.51), P(0.10, 0.51), P(0.00, 0.51))[1:]]   # คาง
+    right = np.r_[_bezier3(P(0, -0.50), P(0.58, -0.50), P(1.00, -0.33), P(1.00, -0.06)),      # skull
+                  _bezier3(P(1.00, -0.06), P(1.00, 0.06), P(0.96, 0.16), P(0.90, 0.24))[1:],  # cheek
+                  _bezier3(P(0.90, 0.24), P(0.82, 0.36), P(0.62, 0.45), P(0.38, 0.48))[1:],   # jaw
+                  _bezier3(P(0.38, 0.48), P(0.24, 0.51), P(0.10, 0.51), P(0.00, 0.51))[1:]]   # chin
     left = right[::-1] * np.array([-1, 1])
     return np.r_[right, left[1:-1]] + c
 
 
 def draw_person(ax, P, b, LH, RH, sw):
-    """วาดคนแบบเงาเรียบ: ศีรษะ+ผม, คอ, ไหล่โค้ง, ลำตัวเสื้อ, แขนเรียว, มือและนิ้วจากจุดจริง
-    ใช้เทคนิควาดเส้นขอบหนาก่อนแล้วถมสีทับ เพื่อให้ได้เส้นขอบรอบนอกเส้นเดียว"""
-    up = np.array([0, -1.0])                        # พิกัดภาพ: y ลง
+    """Draw a smooth silhouette: head, neck, rounded shoulders, shirt, tapered arms, hands and fingers from the real points.
+    Thick outlines are drawn first and filled over, giving a single outer contour."""
+    up = np.array([0, -1.0])                        # image coordinates: y points down
     n_ = b["neck"]
     ew = np.linalg.norm(b["leftEar"] - b["rightEar"])
     ew = max(ew, 0.38 * sw)
@@ -75,31 +75,31 @@ def draw_person(ax, P, b, LH, RH, sw):
     hh = hw * 1.32
     head_c = (b["leftEye"] + b["rightEye"]) / 2 + np.array([0, 0.02 * hh])
     bottom = n_[1] + 1.00 * sw
-    sh = sorted([b["leftShoulder"], b["rightShoulder"]], key=lambda q: q[0])   # ซ้ายภาพ, ขวาภาพ
+    sh = sorted([b["leftShoulder"], b["rightShoulder"]], key=lambda q: q[0])   # image left, image right
     nw = 0.50 * ew
 
-    # ลำตัว (เสื้อ): คอ -> กล้ามเนื้อบ่าโค้ง -> หัวไหล่มน -> ด้านข้างเรียวลงเอว
+    # torso (shirt): neck -> curved trapezius -> rounded shoulder -> sides tapering to the waist
     def side(s, sgn):
         top = np.array([n_[0] + sgn * nw * 0.55, n_[1] - 0.20 * sw])
         shoulder_top = s + np.array([sgn * 0.02 * sw, -0.11 * sw])
         trap = _bezier(top, np.array([top[0] + sgn * 0.05 * sw, s[1] - 0.10 * sw]), shoulder_top)
-        arm_pit = np.array([s[0] - sgn * 0.04 * sw, s[1] + 0.32 * sw])          # รักแร้: เว้าเข้าจากหัวไหล่เล็กน้อย
+        arm_pit = np.array([s[0] - sgn * 0.04 * sw, s[1] + 0.32 * sw])          # armpit: slightly inside the shoulder
         delt = _bezier3(shoulder_top, s + np.array([sgn * 0.20 * sw, -0.02 * sw]),
                         arm_pit + np.array([sgn * 0.01 * sw, -0.14 * sw]), arm_pit)
-        hip = np.array([s[0] - sgn * 0.13 * sw, bottom])                          # ลำตัวเรียวลงสู่เอวแบบนุ่มนวล
+        hip = np.array([s[0] - sgn * 0.13 * sw, bottom])                          # torso tapers smoothly to the waist
         flank = _bezier3(arm_pit, arm_pit + np.array([-sgn * 0.01 * sw, 0.35 * sw]),
                          hip + np.array([sgn * 0.01 * sw, -0.35 * sw]), hip)[1:]
         return np.r_[trap, delt, flank]
     left, right = side(sh[0], -1), side(sh[1], +1)
     torso = np.r_[left, right[::-1]]
 
-    # แขน: ต้นแขนกว้างกว่าแขนท่อนล่าง
-    arms = []                                        # แขนเสื้อยาว: [ต้นแขน, แขนท่อนล่าง] ต่อข้าง (ขวา, ซ้าย)
+    # arms: upper arm wider than forearm
+    arms = []                                        # long sleeves: [upper arm, forearm] per side (right, left)
     for s_, e_, w_ in (("rightShoulder", "rightElbow", "rightWrist"), ("leftShoulder", "leftElbow", "leftWrist")):
         arms.append([_taper(b[s_], b[e_], 0.30 * sw, 0.22 * sw), _taper(b[e_], b[w_], 0.22 * sw, 0.16 * sw)])
 
-    # มือ: ฝ่ามือ + นิ้วเรียวตามจุดจริง
-    hands = {}                                       # ข้าง -> (ข้อมือ, [ฝ่ามือ+นิ้ว])
+    # hands: palm + tapered fingers following the real points
+    hands = {}                                       # side -> (wrist, [palm + fingers])
     for key, H, wr, el in (("right", RH, b["rightWrist"], b["rightElbow"]), ("left", LH, b["leftWrist"], b["leftElbow"])):
         if not (H != 0).any():
             continue
@@ -117,7 +117,7 @@ def draw_person(ax, P, b, LH, RH, sw):
                 hand.append(_taper(H[f[k]], H[f[k + 1]], wf * (1 - 0.08 * k), wf * (0.92 - 0.08 * k), n=8))
         hands[key] = (wrist, hand)
 
-    # คอ: จากใต้ศีรษะลงมาครอบจุดคอ แล้วจบด้วยคอเสื้อรูปตัว U ใต้จุดคอ
+    # neck: from below the head down over the neck point, ending in a U-shaped collar below it
     nl, nr = np.array([n_[0] - nw * 0.80, n_[1] - 0.06 * sw]), np.array([n_[0] + nw * 0.80, n_[1] - 0.06 * sw])
     neck = np.r_[[[n_[0] - nw / 2, head_c[1] + hh * 0.3], [n_[0] + nw / 2, head_c[1] + hh * 0.3]],
                  _bezier(nr, n_ + np.array([0, 0.36 * sw]), nl)]
@@ -125,14 +125,14 @@ def draw_person(ax, P, b, LH, RH, sw):
     ears = [_ellipse_pts(head_c + np.array([sg * hw * 0.48, 0.04 * hh]), 0.16 * hw, 0.26 * hh) for sg in (-1, 1)]
 
     lw_edge = 2.0
-    # 1) ลำตัว -> คอ (มีขอบคอเสื้อ) -> ศีรษะ+หู
+    # 1) torso -> neck (with collar) -> head + ears
     ax.add_patch(Polygon(torso, closed=True, fc=C_SHIRT, ec=C_EDGE, lw=lw_edge, zorder=0.50, joinstyle="round"))
     ax.add_patch(Polygon(neck, closed=True, fc=C_SKIN, ec=C_EDGE, lw=1.2, zorder=0.52, joinstyle="round"))
     for poly in ears + [head]:
         ax.add_patch(Polygon(poly, closed=True, fc=C_EDGE, ec=C_EDGE, lw=lw_edge, zorder=0.53, joinstyle="round"))
     for poly in ears + [head]:
         ax.add_patch(Polygon(poly, closed=True, fc=C_SKIN, ec="none", zorder=0.54))
-    # 2) ต่อข้าง: ข้อมือ (ใต้แขนเสื้อ) -> แขนเสื้อ -> ฝ่ามือ+นิ้ว
+    # 2) per side: wrist (under the sleeve) -> sleeve -> palm + fingers
     z = 0.60
     def layer(polys, fc, lw, z):
         for poly in polys:
@@ -155,15 +155,15 @@ def main():
     ap.add_argument("--frame", type=int, default=20)
     ap.add_argument("--out", default="fig_keypoints")
     ap.add_argument("--aspect", type=float, default=16 / 9)
-    ap.add_argument("--formats", default="png,pdf,svg", help="เช่น pdf")
+    ap.add_argument("--formats", default="png,pdf,svg", help="e.g. pdf")
     ap.add_argument("--random", type=int, default=0,
-                    help="สุ่ม N ภาพจากโฟลเดอร์ --npy_dir (เลือกเฉพาะเฟรมที่ตรวจเจอมือทั้งสองข้าง)")
+                    help="draw N random frames from --npy_dir (only frames with both hands detected)")
     ap.add_argument("--npy_dir", default="data/TSL-ONE-Pose")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out_dir", default="fig_random")
     ap.add_argument("--csv", default=None,
-                    help="สุ่มจากไฟล์ CSV ที่ใช้เทรน เช่น data/csv/tsl_train.csv หรือ data/splits/signer_f0/tsl_train.csv"
-                         " (ใช้คู่กับ --random)")
+                    help="random clips from a training CSV, e.g. data/csv/tsl_train.csv or data/splits/signer_f0/tsl_train.csv"
+                         " (use with --random)")
     a = ap.parse_args()
     if a.csv:
         return from_csv(a)
@@ -189,7 +189,7 @@ def main():
             stem = os.path.splitext(os.path.basename(f))[0]
             draw(np.load(f).reshape(-1, 75, 2)[t].astype(float), a,
                  os.path.join(a.out_dir, f"fig_keypoints_{stem}_f{t}"), f"{stem}, frame {t}")
-        print(f"สุ่มได้ {len(picks)} ภาพ -> {a.out_dir}/")
+        print(f"{len(picks)} random figures -> {a.out_dir}/")
         return
     draw(np.load(a.npy).reshape(-1, 75, 2)[a.frame].astype(float), a, a.out, None)
 
@@ -200,7 +200,7 @@ HAND_NAMES = ["wrist", "thumbCMC", "thumbMP", "thumbIP", "thumbTip", "indexMCP",
 
 
 def from_csv(a):
-    """สุ่มคลิปจาก CSV ที่ใช้เทรน (รูปแบบเดียวกับ prepare_tsl_spoter.py) แล้วสร้างรูป"""
+    """Draw figures for random clips of a training CSV (format of prepare_tsl_spoter.py)"""
     import json, os, random
     import pandas as pd
     df = pd.read_csv(a.csv, dtype={"signer": str}, low_memory=False)
@@ -233,21 +233,21 @@ def from_csv(a):
         draw(P[t], a, os.path.join(a.out_dir, f"fig_keypoints_{vid}_f{t}"),
              f"{vid}, frame {t}, class {lab}  ({os.path.basename(a.csv)})")
         done += 1
-    print(f"สุ่มได้ {done} ภาพจาก {a.csv} -> {a.out_dir}/")
+    print(f"{done} random figures from {a.csv} -> {a.out_dir}/")
 
 
 def draw(P, a, out, src):
-    P[:, 0] *= a.aspect                                   # พิกัดภาพ 16:9 -> สัดส่วนจริง
+    P[:, 0] *= a.aspect                                   # 16:9 image coordinates -> true proportions
     b = {k: P[i] for k, i in BODY.items()}
     b["neck"] = (b["leftShoulder"] + b["rightShoulder"]) / 2
-    LH, RH = P[33:54], P[54:75]                           # MediaPipe: มือซ้าย/ขวาของผู้แสดง
+    LH, RH = P[33:54], P[54:75]                           # MediaPipe: signer's left/right hand
     sw = np.linalg.norm(b["leftShoulder"] - b["rightShoulder"])
 
     fig = plt.figure(figsize=(9.2, 6.2))
     ax = fig.add_axes([0.0, 0.0, 0.56, 1.0])
-    # ---------- เงาโครงร่าง (คนเสมือนจริง) ----------
+    # ---------- silhouette (realistic person) ----------
     bottom, head_c, ew = draw_person(ax, P, b, LH, RH, sw)
-    # ---------- โครงกระดูก + จุด ----------
+    # ---------- skeleton + points ----------
     for u, v in BODY_EDGES:
         ax.plot(*zip(b[u], b[v]), color=C_BODY, lw=1.6, zorder=3)
     names = ["nose", "leftEye", "rightEye", "leftEar", "rightEar", "neck", "leftShoulder", "rightShoulder",
@@ -267,7 +267,7 @@ def draw(P, a, out, src):
     ax.set_aspect("equal"); ax.axis("off")
     ax.set_title("(a) 54 keypoints on the signer", fontsize=11, loc="left")
 
-    # ---------- (b) แผนผังจุดของมือ 21 จุด (มือกางแบบอุดมคติ วาดเองเพื่อให้อ่านหมายเลขได้ชัด) ----------
+    # ---------- (b) diagram of the 21 hand points (idealized spread hand, drawn so that numbers are readable) ----------
     Hs = np.array([[0, 0], [-0.42, 0.22], [-0.72, 0.52], [-0.93, 0.80], [-1.10, 1.06],      # wrist, thumb
                    [-0.36, 1.00], [-0.44, 1.45], [-0.49, 1.76], [-0.53, 2.03],                # index
                    [0.00, 1.06], [0.00, 1.55], [0.00, 1.88], [0.00, 2.16],                    # middle
@@ -278,7 +278,7 @@ def draw(P, a, out, src):
     for i, j in HAND_EDGES:
         ax2.plot(*zip(Hs[i], Hs[j]), color=C_R, lw=2.2, zorder=2, solid_capstyle="round")
     ax2.scatter(Hs[:, 0], Hs[:, 1], s=90, color=C_R, edgecolor="white", linewidth=1.2, zorder=3)
-    # ตำแหน่งตัวเลขเลือกให้อยู่ในช่องว่าง ไม่ทับเส้น (หน่วย: point จากจุด)
+    # label positions chosen in empty space, not over lines (unit: points from the keypoint)
     off = {0: (0, -15), 1: (-12, -6), 2: (-12, -4), 3: (-12, -2), 4: (-11, 5),
            5: (-14, 0), 9: (-11, 9), 13: (13, 8), 17: (14, -2),
            6: (-13, 0), 7: (-13, 0)}
@@ -294,7 +294,7 @@ def draw(P, a, out, src):
     ax2.set_aspect("equal"); ax2.axis("off")
     ax2.set_title("(b) Hand keypoint indices (schematic)", fontsize=11, loc="left")
 
-    # ---------- คำอธิบาย ----------
+    # ---------- legend ----------
     ax3 = fig.add_axes([0.58, 0.02, 0.40, 0.26]); ax3.axis("off")
     items = [(C_BODY, "Body: 11 BlazePose points + neck (12)"), (C_L, "Left hand: 21 points"),
              (C_R, "Right hand: 21 points")]

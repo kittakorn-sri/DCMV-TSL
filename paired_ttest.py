@@ -1,15 +1,15 @@
 """
-paired_ttest.py — เทียบ 2 การตั้งค่าด้วย paired t-test จาก seed ชุดเดียวกัน (seed 1-5)
+paired_ttest.py - compare two configurations with a paired t-test over the same seeds (seeds 1-5)
 
     cd ~/work/TSL-ONE
-    python paired_ttest.py                       # ชุดเปรียบเทียบหลักที่กำหนดไว้ใน DEFAULT_PAIRS
-    python paired_ttest.py --list                # รายชื่อ config ที่มีผล
+    python paired_ttest.py                       # main comparisons defined in DEFAULT_PAIRS
+    python paired_ttest.py --list                # configurations with results
     python paired_ttest.py --a tsl_gcn_transformer_mv12ma0.5_disp_pos --b tsl_gcn_transformer
-    python paired_ttest.py --metric val_acc      # ใช้ val แทน test
+    python paired_ttest.py --metric val_acc      # use validation instead of test accuracy
 
-แต่ละ seed ใช้ข้อมูล split เดียวกันและน้ำหนักเริ่มต้นชุดเดียวกัน จึงจับคู่กันได้ (paired)
-รายงาน: ผลต่างเฉลี่ย, SD ของผลต่าง, จำนวน seed ที่ชนะ, paired t-test, Wilcoxon signed-rank
-หมายเหตุ: 5 seed -> Wilcoxon แบบสองทางได้ p ต่ำสุด 0.0625 (ไม่มีทาง < 0.05) ใช้ประกอบเท่านั้น
+Each seed uses the same split and the same initial weights, so results can be paired.
+Reports: mean difference, SD of the difference, number of seeds won, paired t-test, Wilcoxon signed-rank.
+Note: with 5 seeds the two-sided Wilcoxon test cannot give p < 0.0625 (never < 0.05); it is supplementary only.
 """
 import argparse
 import glob
@@ -24,16 +24,16 @@ SEEDS = [1, 2, 3, 4, 5]
 
 G = "tsl_gcn_transformer"
 DEFAULT_PAIRS = [
-    # (A = วิธีที่สนใจ, B = คู่เทียบ, คำอธิบาย)
-    (f"{G}_mv12ma0.5_disp_pos", f"{G}_mv12m_disp_pos", "K12: นาฬิกาผสม vs การเคลื่อนไหวล้วน (ช่วงค้างท่า)"),
-    (f"{G}_mv16ma0.5_disp_pos", f"{G}_mv16m_disp_pos", "K16: นาฬิกาผสม vs การเคลื่อนไหวล้วน (ช่วงค้างท่า)"),
-    (f"{G}_mv12ma0.5_disp_pos", f"{G}_mv12t_disp_pos", "K12: นาฬิกาผสม vs ตามเวลา"),
-    (f"{G}_mv16ma0.5_disp_pos", f"{G}_mv16t_disp_pos", "K16: นาฬิกาผสม vs ตามเวลา"),
-    (f"{G}_mv12ma0.5_disp_pos", G, "K12 นาฬิกาผสม vs ข้อมูลดิบ"),
-    (f"{G}_mv16ma0.5_disp_pos", G, "K16 นาฬิกาผสม vs ข้อมูลดิบ"),
-    (f"{G}_mv12ma0.5_disp_pos_nhwgat", f"{G}_nhwgat", "[norm=hwgat] K12 นาฬิกาผสม vs ข้อมูลดิบ"),
-    (f"{G}_mv16ma0.5_disp_pos_nhwgat", f"{G}_nhwgat", "[norm=hwgat] K16 นาฬิกาผสม vs ข้อมูลดิบ"),
-    (f"{G}_nhwgat", G, "ข้อมูลดิบ: norm=hwgat vs norm=frame"),
+    # (A = method of interest, B = reference, description)
+    (f"{G}_mv12ma0.5_disp_pos", f"{G}_mv12m_disp_pos", "K12: mixed clock vs pure motion clock (holds)"),
+    (f"{G}_mv16ma0.5_disp_pos", f"{G}_mv16m_disp_pos", "K16: mixed clock vs pure motion clock (holds)"),
+    (f"{G}_mv12ma0.5_disp_pos", f"{G}_mv12t_disp_pos", "K12: mixed clock vs time clock"),
+    (f"{G}_mv16ma0.5_disp_pos", f"{G}_mv16t_disp_pos", "K16: mixed clock vs time clock"),
+    (f"{G}_mv12ma0.5_disp_pos", G, "K12 mixed clock vs raw keypoints"),
+    (f"{G}_mv16ma0.5_disp_pos", G, "K16 mixed clock vs raw keypoints"),
+    (f"{G}_mv12ma0.5_disp_pos_nhwgat", f"{G}_nhwgat", "[norm=hwgat] K12 mixed clock vs raw keypoints"),
+    (f"{G}_mv16ma0.5_disp_pos_nhwgat", f"{G}_nhwgat", "[norm=hwgat] K16 mixed clock vs raw keypoints"),
+    (f"{G}_nhwgat", G, "raw keypoints: norm=hwgat vs norm=frame"),
     (G, "tsl_spoter", "GCN-Transformer vs SPOTER"),
 ]
 
@@ -52,13 +52,13 @@ def load():
 
 
 def t_sf(t, df):
-    """P(T > t) ของ t-distribution (ใช้ scipy ถ้ามี ไม่งั้นใช้ incomplete beta แบบตัวเลข)"""
+    """P(T > t) of the t-distribution (scipy if available, otherwise a numerical incomplete beta)"""
     try:
         from scipy import stats
         return float(stats.t.sf(t, df))
     except ImportError:
         x = df / (df + t * t)
-        # regularized incomplete beta I_x(df/2, 1/2) ด้วย continued fraction (Numerical Recipes)
+        # regularized incomplete beta I_x(df/2, 1/2) by continued fraction (Numerical Recipes)
         a, b = df / 2, 0.5
         lbeta = math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b)
         front = math.exp(lbeta + a * math.log(x) + b * math.log(1 - x)) / a
@@ -89,11 +89,11 @@ def wilcoxon_p(diffs):
 def compare(data, a, b, metric, label=""):
     if a not in data or b not in data:
         miss = [c for c in (a, b) if c not in data]
-        print(f"- {label or a + ' vs ' + b}: ยังไม่มีผลของ {', '.join(miss)}")
+        print(f"- {label or a + ' vs ' + b}: no results yet for {', '.join(miss)}")
         return
     seeds = sorted(set(data[a]) & set(data[b]))
     if len(seeds) < 2:
-        print(f"- {label}: seed ที่จับคู่ได้มีแค่ {seeds} (ต้องมีอย่างน้อย 2)")
+        print(f"- {label}: only seeds {seeds} can be paired (at least 2 needed)")
         return
     xa = [data[a][s][metric] * (100 if metric.endswith("acc") else 1) for s in seeds]
     xb = [data[b][s][metric] * (100 if metric.endswith("acc") else 1) for s in seeds]
@@ -106,11 +106,11 @@ def compare(data, a, b, metric, label=""):
         t = md / (sd / math.sqrt(n))
         p = 2 * t_sf(abs(t), n - 1)
     wins = sum(x > 0 for x in d)
-    unit = " จุด" if metric.endswith("acc") else ""
+    unit = " points" if metric.endswith("acc") else ""
     sig = "**" if p < 0.01 else ("*" if p < 0.05 else "")
     print(f"- {label or a + ' vs ' + b}")
     print(f"    A = {a}: {st.mean(xa):.2f} | B = {b}: {st.mean(xb):.2f} | n = {n} seed {seeds}")
-    print(f"    ผลต่าง A-B = {md:+.2f}{unit} (SD {sd:.2f}) | A ชนะ {wins}/{n} seed | "
+    print(f"    difference A-B = {md:+.2f}{unit} (SD {sd:.2f}) | A wins {wins}/{n} seeds | "
           f"paired t({n - 1}) = {t:.2f}, p = {p:.4f}{sig} | Wilcoxon p = {wilcoxon_p(d):.4f}")
 
 

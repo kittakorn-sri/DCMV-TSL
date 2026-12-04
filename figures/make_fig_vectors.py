@@ -1,8 +1,8 @@
 """
-make_fig_vectors.py — รูปประกอบบทความ: เวกเตอร์การกระจัด K ช่วงจากคลิปจริง
-  (a) วิถีของจุดที่เลือก (ปลายนิ้วชี้ของมือที่เคลื่อนไหวมากกว่า) บนเงาผู้แสดง
-  (b) นาฬิกาตามเวลา: ความสูงของมือตามเวลา + ขอบช่วงเท่ากัน + ลูกศร (dx, dy) 12 ช่วง
-  (c) นาฬิกาตามการเคลื่อนไหว: แบบเดียวกัน แต่ขอบช่วงถี่ตอนเคลื่อนไหวและห่างตอนค้างท่า
+make_fig_vectors.py - paper figure: K segment displacement vectors from a real clip
+  (a) trajectory of the selected point (index fingertip of the more active hand) over the signer silhouette
+  (b) time clock: hand height over time + equal-duration boundaries + (dx, dy) arrows of the 12 segments
+  (c) motion clock: the same, with boundaries dense during motion and sparse during holds
 
     python make_fig_vectors.py --npy data/TSL-ONE-Pose/07_06_0205.npy --out fig_vectors
     python make_fig_vectors.py --npy ... --joint rwrist --K 12 --formats pdf
@@ -24,15 +24,15 @@ BODY_EDGES = [("nose", "neck"), ("nose", "rightEye"), ("nose", "leftEye"), ("rig
               ("leftElbow", "leftWrist")]
 HAND_EDGES = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (0, 9), (9, 10), (10, 11), (11, 12),
               (0, 13), (13, 14), (14, 15), (15, 16), (0, 17), (17, 18), (18, 19), (19, 20), (5, 9), (9, 13), (13, 17)]
-# จุดที่วาดลูกศร (ดัชนีใน 75 จุดของ MediaPipe; มือซ้าย = 33+, มือขวา = 54+)
+# points with arrows (indices into the 75 MediaPipe points; left hand = 33+, right hand = 54+)
 JOINTS = {"rwrist": (16, "right wrist"), "lwrist": (15, "left wrist"), "rindex": (54 + 8, "right index tip"),
           "lindex": (33 + 8, "left index tip"), "rthumb": (54 + 4, "right thumb tip"), "lthumb": (33 + 4, "left thumb tip")}
-ARM = [13, 14, 15, 16]          # ศอก + ข้อมือ (ตรงกับ _arm_idx ใน train_models.py)
+ARM = [13, 14, 15, 16]          # elbows + wrists (same as _arm_idx in train_models.py)
 C_SIL = "#e6e6e6"
 
 
 def fill_missing(A):
-    """เติมจุดที่ตรวจไม่เจอ (=0) ด้วยการประมาณค่าเชิงเส้นตามเวลา"""
+    """Fill undetected points (=0) by linear interpolation in time"""
     A = A.copy()
     T = len(A)
     t = np.arange(T)
@@ -47,7 +47,7 @@ def fill_missing(A):
 
 
 def boundaries(A, K, clock):
-    """เวลา (เศษส่วนเฟรม) ของขอบช่วง K+1 จุด"""
+    """Times (fractional frames) of the K+1 segment boundaries"""
     L = len(A)
     if clock == "time":
         return np.linspace(0, L - 1, K + 1)
@@ -97,7 +97,7 @@ def silhouette(ax, P, sw):
 
 
 def mini_pose(ax, P, cx, cy, scale, side, j, color_j):
-    """วาดโครงร่างลำตัวช่วงบน + มือที่เคลื่อนไหว ขนาดเล็ก ที่ตำแหน่ง (cx, cy) (หน่วยของแกน)"""
+    """Draw a small upper-body outline + the active hand at (cx, cy) (axis units)"""
     neck = (P[11] + P[12]) / 2
     T = lambda q: np.array([cx + (q[0] - neck[0]) * scale, cy - (q[1] - neck[1]) * scale])  # noqa: E731
     sw = np.linalg.norm(P[11] - P[12])
@@ -121,7 +121,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--npy", default="data/TSL-ONE-Pose/07_06_0205.npy")
     ap.add_argument("--K", type=int, default=12)
-    ap.add_argument("--joint", default="auto", help="auto = ปลายนิ้วชี้ของมือที่เคลื่อนไหวมากกว่า | หรือ: " + ",".join(JOINTS))
+    ap.add_argument("--joint", default="auto", help="auto = index fingertip of the more active hand | or: " + ",".join(JOINTS))
     ap.add_argument("--aspect", type=float, default=16 / 9)
     ap.add_argument("--out", default="fig_vectors")
     ap.add_argument("--formats", default="pdf,png")
@@ -154,7 +154,7 @@ def main():
         base = 0.50 - r * 0.48
         name = {"time": "(a) Time clock — equal-duration segments",
                 "motion": "(b) Motion clock — equal arm-motion segments"}[clock]
-        # ความสูงของมือตามเวลา + ขอบช่วง
+        # hand height over time + boundaries
         axc = fig.add_axes([0.07, base + 0.36, 0.86, 0.09])
         axc.plot(np.arange(L), y, color=C_TRJ, lw=1.3)
         for k in range(K + 1):
@@ -169,7 +169,7 @@ def main():
         for s_ in ("top", "right"):
             axc.spines[s_].set_visible(False)
         axc.set_title(name, fontsize=10.5, loc="left")
-        # แถวท่าทางที่ขอบช่วง (K+1 ภาพ) + ลูกศรระหว่างภาพ
+        # row of poses at the boundaries (K+1 drawings) + arrows between them
         axp = fig.add_axes([0.07, base + 0.06, 0.86, 0.25])
         scale = 0.50 / sw
         for k in range(K + 1):

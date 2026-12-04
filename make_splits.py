@@ -1,15 +1,15 @@
 """
-make_splits.py — สร้าง split แบบไม่ขึ้นกับผู้แสดงภาษามือ (signer-independent)
+make_splits.py - signer-independent splits
 
     cd ~/work/TSL-ONE
-    python make_splits.py                  # อ่าน data/csv/tsl_{train,val,test}.csv -> เขียน data/splits/
+    python make_splits.py                  # reads data/csv/tsl_{train,val,test}.csv -> writes data/splits/
 
-สร้าง 2 โปรโตคอล (โปรโตคอลละ 5 fold) ทุก fold ไม่มี signer ซ้ำกันระหว่าง train / val / test
-  signer_f0..f4  : แบ่ง 29 signer เป็น 5 กลุ่ม (จำนวนคลิปใกล้เคียงกัน) แต่ละ fold ใช้ 1 กลุ่มเป็น test
-  region_f0..f4  : leave-one-region-out ใช้ภูมิภาค r (field "region" 0-4) ทั้งหมดเป็น test
-  val            : signer จากส่วนที่เหลือ สุ่มแบบกำหนดได้ ให้มีคลิปประมาณ 10% (ใช้เลือก epoch ที่ดีที่สุด)
+Creates two protocols (5 folds each); no signer is shared between train / val / test in any fold.
+  signer_f0..f4  : the 29 signers are split into 5 groups (similar numbers of clips); each fold tests on one group
+  region_f0..f4  : leave-one-region-out; all signers of region r (field "region" 0-4) form the test set
+  val            : signers from the rest, chosen with a fixed seed to give about 10% of the clips (epoch selection)
 
-ผลลัพธ์: data/splits/<protocol>_f<k>/tsl_{train,val,test}.csv และ data/splits/splits_info.txt
+Output: data/splits/<protocol>_f<k>/tsl_{train,val,test}.csv and data/splits/splits_info.txt
 """
 import argparse
 import os
@@ -29,7 +29,7 @@ def load(csv_dir):
 
 
 def pick_val(df, pool, seed):
-    """เลือก signer จาก pool จนได้คลิปประมาณ VAL_FRAC ของทั้งหมด"""
+    """Pick signers from the pool until about VAL_FRAC of all clips is reached"""
     rng = random.Random(seed)
     pool = sorted(pool)
     rng.shuffle(pool)
@@ -38,7 +38,7 @@ def pick_val(df, pool, seed):
     for s in pool:
         if got >= target:
             break
-        if got + counts[s] > 2.0 * target and got > 0:   # ข้าม signer ที่ใหญ่เกินไปถ้ามีแล้ว
+        if got + counts[s] > 2.0 * target and got > 0:   # skip a signer that is too large once some are chosen
             continue
         val.append(s)
         got += counts[s]
@@ -46,7 +46,7 @@ def pick_val(df, pool, seed):
 
 
 def signer_folds(df, k=5):
-    """แบ่ง signer เป็น k กลุ่มให้จำนวนคลิปใกล้เคียงกัน (greedy จากมากไปน้อย)"""
+    """Split signers into k groups with similar numbers of clips (greedy, largest first)"""
     counts = df["signer"].value_counts()
     order = sorted(counts.index, key=lambda s: (-counts[s], s))
     folds, size = [[] for _ in range(k)], [0] * k
@@ -66,10 +66,10 @@ def write(df, out_dir, name, test_s, val_s, info):
     for split, part in (("train", train), ("val", val), ("test", test)):
         part.to_csv(os.path.join(d, f"tsl_{split}.csv"), index=False, encoding="utf-8")
     unseen = set(test["labels"]) - set(train["labels"])
-    line = (f"{name:10s} train {len(train):5d} ({train['labels'].nunique():3d} คลาส) | "
+    line = (f"{name:10s} train {len(train):5d} ({train['labels'].nunique():3d} classes) | "
             f"val {len(val):4d} signer {','.join(sorted(val_s))} | "
-            f"test {len(test):5d} ({test['labels'].nunique():3d} คลาส) signer {','.join(sorted(test_s))}"
-            + (f" | ⚠ คลาสใน test ที่ไม่มีใน train: {len(unseen)}" if unseen else ""))
+            f"test {len(test):5d} ({test['labels'].nunique():3d} classes) signer {','.join(sorted(test_s))}"
+            + (f" | WARNING classes in test but not in train: {len(unseen)}" if unseen else ""))
     print(line)
     info.append(line)
 
@@ -83,8 +83,8 @@ def main():
 
     df = load(args.csv_dir)
     signers = sorted(df["signer"].unique())
-    print(f"รวม {len(df)} คลิป, {len(signers)} signer, {df['labels'].nunique()} คลาส")
-    info = [f"รวม {len(df)} คลิป, {len(signers)} signer"]
+    print(f"total {len(df)} clips, {len(signers)} signers, {df['labels'].nunique()} classes")
+    info = [f"total {len(df)} clips, {len(signers)} signers"]
 
     # ---- 1) signer 5-fold ----
     folds = signer_folds(df)
@@ -100,7 +100,7 @@ def main():
 
     with open(os.path.join(args.out_dir, "splits_info.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(info) + "\n")
-    print(f"บันทึกรายละเอียด: {os.path.join(args.out_dir, 'splits_info.txt')}")
+    print(f"details saved to: {os.path.join(args.out_dir, 'splits_info.txt')}")
 
 
 if __name__ == "__main__":
